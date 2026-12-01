@@ -31,7 +31,7 @@
 //
 #define ERR_PORT_CHANGE_FORBIDDEN       10001
 #define ERR_PUMP_LASER_NOT_WARM         10002
-#define ERR_WAVELENGTH_CHANGING         10003
+#define ERR_STILL_INITIALIZING          10003
 #define ERR_PUMP_LASER_TURNING_ON       10004
 #define ERR_NO_HUB				        10005
 #define ERR_INVALID_MODEL               10006

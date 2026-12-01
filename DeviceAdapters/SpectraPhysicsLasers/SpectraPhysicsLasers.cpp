@@ -93,7 +93,7 @@ SpectraPhysicsHub::SpectraPhysicsHub() :
     InitializeDefaultErrorMessages();
     SetErrorText(ERR_PORT_CHANGE_FORBIDDEN, "Cannot change port after initialization");
     SetErrorText(ERR_PUMP_LASER_NOT_WARM, "Cannot turn on the pump laser before it's warmed up");
-    SetErrorText(ERR_WAVELENGTH_CHANGING, "Cannot turn on the pump laser before the wavelength is stable");
+    SetErrorText(ERR_STILL_INITIALIZING, "Cannot turn on the pump laser before the device is initializing");
     SetErrorText(ERR_NO_HUB, "Cannot obtain the SpectraPhysics MMCore Hub device");
     SetErrorText(ERR_INVALID_MODEL, "This Spectra-Physics Laser cannot perform the requested functionality");
     SetErrorText(ERR_WATCHDOG_START_FAILED, "Cannot start the watchdog thread");
@@ -894,6 +894,7 @@ int SpectraPhysicsHub::OnPumpLaser(MM::PropertyBase * pProp, MM::ActionType eAct
 	{
         std::string cmd;
         pProp->Get(cmd);
+
         if (cmd == g_On)
         {
             // Ensure that the laser is warmed up - otherwise the command will be ignored
@@ -919,8 +920,8 @@ int SpectraPhysicsHub::OnPumpLaser(MM::PropertyBase * pProp, MM::ActionType eAct
                 ret = LaserState(state);
                 if (ret != 0)
                     return ret;
-                if (state != 25)
-                    return ERR_WAVELENGTH_CHANGING;
+                if (state < 25)
+                    return ERR_STILL_INITIALIZING;
             }
             // Passed checks, turning on
             return ExecuteCommand("ON");
