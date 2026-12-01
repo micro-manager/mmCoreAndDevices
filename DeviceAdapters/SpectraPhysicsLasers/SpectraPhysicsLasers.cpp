@@ -454,7 +454,11 @@ int SpectraPhysicsHub::IsPending(const PendingCommand& pending, bool& isPending)
 		int ret = LaserState(state);
 		if (ret != 0)
 			return ret;
-		isPending = state != 25;
+        // The laser goes to this range when adjusting the wavelength.
+        // There are other reasons the device can go into this range,
+        // but the device should leave this range (assuming nothing else is
+        // happening) when the wavelength settles at the target.
+		isPending = (state > 25 && state < 50);
 	}
 	else if (cmd == "SHUT 1")
 	{
