@@ -22,21 +22,17 @@
 
 #include "ASITiger.h"
 #include "ASITigerComm.h"
-#include <cstdio>
-#include <string>
 #include "MMDevice.h"
 #include "DeviceBase.h"
 #include "ModuleInterface.h"
-#include <iostream>
+#include <string>
 #include <vector>
 
-
-///////////////////////////////////////////////////////////////////////////////
-// CTigerHub implementation
-//
-CTigerCommHub::CTigerCommHub()
+CTigerCommHub::CTigerCommHub() : ASIHub(g_TigerCommHubName)
 {
-   CreateProperty(MM::g_Keyword_Name, g_TigerCommHubName, MM::String, true);
+   // the TigerComm card's Tiger address is '0' (hex 30)
+   addressString_ = "30";
+   addressChar_ = "0";
 }
 
 int CTigerCommHub::Initialize()
@@ -51,31 +47,14 @@ int CTigerCommHub::Initialize()
    // newer firmware will set to Whizkid syntax (:A everywhere, inconsistent axis specifiers, etc.)
    RETURN_ON_MM_ERROR ( QueryCommand("VB F=0") );
 
-   // get version information from the controller, this is just for TigerComm (hub/serial card)
-   int ret = QueryCommandVerify("0 V", ":A v");  // N.B. this is different for non-Tiger controllers like MS/WK-2000
-   if (ret == ERR_UNRECOGNIZED_ANSWER)
-      ret = DEVICE_NOT_SUPPORTED;
-   RETURN_ON_MM_ERROR (ret);
-   RETURN_ON_MM_ERROR ( ParseAnswerAfterPosition(4, firmwareVersion_) );
-   std::stringstream command;
-   command << firmwareVersion_;
-   RETURN_ON_MM_ERROR ( CreateProperty(g_FirmwareVersionPropertyName, command.str().c_str(), MM::Float, true) );
-
-   // get compile date information from the controller, this is just for TigerComm (hub/serial card)
-   ret = QueryCommand("0 CD");  // N.B. this is different for non-Tiger controllers like MS/WK-2000
-   if (ret == ERR_UNRECOGNIZED_ANSWER)
-      ret = DEVICE_NOT_SUPPORTED;
-   RETURN_ON_MM_ERROR (ret);
-   firmwareDate_ = LastSerialAnswer();
-   RETURN_ON_MM_ERROR ( CreateProperty(g_FirmwareDatePropertyName, firmwareDate_.c_str(), MM::String, true) );
-
-   // get build name information from the controller, this is just for TigerComm (hub/serial card)
-   ret = QueryCommand("0 BU");  // N.B. this is different for non-Tiger controllers like MS/WK-2000
-   if (ret == ERR_UNRECOGNIZED_ANSWER)
-      ret = DEVICE_NOT_SUPPORTED;
-   RETURN_ON_MM_ERROR (ret);
-   firmwareBuild_ = LastSerialAnswer();
-   RETURN_ON_MM_ERROR ( CreateProperty(g_FirmwareBuildPropertyName, firmwareBuild_.c_str(), MM::String, true) );
+   // get version, compile date and build name from the controller, this is just for TigerComm (hub/serial card)
+   // N.B. this is different for non-Tiger controllers like MS/WK-2000
+   if (const int status = QueryFirmwareInfo(*this); status != DEVICE_OK) {
+      return status;
+   }
+   if (const int status = CreateFirmwareProperties(); status != DEVICE_OK) {
+      return status;
+   }
 
    // add a description
    RETURN_ON_MM_ERROR ( CreateProperty(MM::g_Keyword_Description, g_TigerCommHubDescription, MM::String, true) );
@@ -86,7 +65,7 @@ int CTigerCommHub::Initialize()
    // get build info for axis letters
    FirmwareBuild build;
    RETURN_ON_MM_ERROR ( GetBuildInfo("", build) );
-   command.str("");
+   std::stringstream command;
    for (unsigned int i=0; i<build.numAxes; ++i)
    {
       command << build.vAxesLetter[i];
@@ -327,9 +306,9 @@ int CTigerCommHub::DetectInstalledDevices()
             command << "Found slave axis letter " <<  build.vAxesLetter[i] << "; skipping it";
             LogMessage(command.str());
             continue; // go on to next axis (skips below code and goes to next for loop iteration)
-		 case 'd':  // Signal DAC
-			 name = g_DacDeviceName;
-			 break;
+        case 'd':  // Signal DAC
+            name = g_DacDeviceName;
+            break;
          default:
             command.str("");
             command << "Device type " <<  build.vAxesType[i] << " not supported by Tiger device adapter, skipping it";
@@ -409,11 +388,4 @@ int CTigerCommHub::TalkToTiger()
       ret = DEVICE_NOT_SUPPORTED;
    }
    return ret;
-}
-
-bool CTigerCommHub::Busy()
-{
-   // this is a query that the MM core can make of our device, i.e. it's a required part of our public API
-   // define the hub to never be busy, i.e. it can always accept a new command or query
-   return false;
 }

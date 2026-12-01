@@ -27,42 +27,29 @@
 #include "DeviceUtils.h"
 #include "DeviceBase.h"
 #include "MMDevice.h"
-#include <iostream>
 #include <cmath>
 #include <sstream>
 #include <string>
 #include <vector>
 
-
 // Shared properties not implemented for piezo because as of mid-2017 any piezo
 //   occupies an entire card and so never would have another device sharing the same card.
 //   Exception is save settings b/c focus device could be on the same card but they won't share any properties.
 
-///////////////////////////////////////////////////////////////////////////////
-// CPiezo
-//
 CPiezo::CPiezo(const char* name) :
-   ASIPeripheralBase< ::CStageBase, CPiezo >(name),
-   axisLetter_(g_EmptyAxisLetterStr),  // value determined by extended name
-   unitMult_(g_StageDefaultUnitMult),  // later will try to read actual setting
-   stepSizeUm_(g_StageMinStepSize),    // we'll use 1 nm as our smallest possible step size, this is somewhat arbitrary and doesn't change during the program
-   ring_buffer_supported_(false),
-   ring_buffer_capacity_(0),
-   ttl_trigger_supported_(false),
-   ttl_trigger_enabled_(false),
-   runningFastSequence_(false)
-{
-   if (IsExtendedName(name))  // only set up these properties if we have the required information in the name
-   {
-      axisLetter_ = GetAxisLetterFromExtName(name);
-      CreateProperty(g_AxisLetterPropertyName, axisLetter_.c_str(), MM::String, true);
-   }
+    ASIDevice<CStageBase<CPiezo>>(name) {
+    // only set up these properties if we have the required information in the name
+    if (IsExtendedName(name)) {
+        axisLetter_ = GetAxisLetterFromExtName(name);
+        CreateProperty(g_AxisLetterPropertyName, axisLetter_.c_str(), MM::String, true);
+    }
 }
 
-int CPiezo::Initialize()
-{
-   // call generic Initialize first, this gets hub
-   RETURN_ON_MM_ERROR( PeripheralInitialize() );
+int CPiezo::Initialize() {
+    // call generic Initialize first, this gets hub
+    if (const int status = PeripheralInitialize(); status != DEVICE_OK) {
+        return status;
+    }
 
    // read the unit multiplier
    // ASI's unit multiplier is how many units per mm, so divide by 1000 here to get units per micron
@@ -519,6 +506,8 @@ int CPiezo::Home()
 
 bool CPiezo::Busy()
 {
+   // TODO: implement after the WaitTime(ms) property is added: the controller reports a piezo
+   // axis busy only during its WT pause, so query "RS <axis>?" like CZStage::Busy() when WT > 0
    return false;
 }
 
@@ -1383,7 +1372,7 @@ int CPiezo::OnSAPattern(MM::PropertyBase* pProp, MM::ActionType eAct)
          case 0: success = pProp->Set(g_SAPattern_0); break;
          case 1: success = pProp->Set(g_SAPattern_1); break;
          case 2: success = pProp->Set(g_SAPattern_2); break;
-		 case 3: success = pProp->Set(g_SAPattern_3); break;
+         case 3: success = pProp->Set(g_SAPattern_3); break;
          case 4: success = pProp->Set(g_SAPattern_4); break;
          default:success = 0;                      break;
       }
@@ -1404,7 +1393,7 @@ int CPiezo::OnSAPattern(MM::PropertyBase* pProp, MM::ActionType eAct)
          tmp = 3;
       else if (tmpstr == g_SAPattern_4)
          tmp = 4;
-	  else
+      else
          return DEVICE_INVALID_PROPERTY_VALUE;
       // have to get current settings and then modify bits 0-2 from there
       command << "SAP " << axisLetter_ << "?";

@@ -108,7 +108,7 @@ namespace notif = mmcore::internal::notification;
  * (Keep the 3 numbers on one line to make it easier to look at diffs when
  * merging/rebasing.)
  */
-const int MMCore_versionMajor = 12, MMCore_versionMinor = 5, MMCore_versionPatch = 0;
+const int MMCore_versionMajor = 12, MMCore_versionMinor = 6, MMCore_versionPatch = 0;
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -161,8 +161,6 @@ CMMCore::~CMMCore()
 
    try
    {
-      // TODO We should attempt to continue cleanup beyond the first device
-      // that throws an error.
       reset();
    }
    catch (...)
@@ -269,6 +267,8 @@ void CMMCore::setPrimaryLogFileRotation(long long maxFileSize, int maxBackupCoun
 
 /**
  * Record text message in the log file.
+ *
+ * @param msg  the message to log
  */
 void CMMCore::logMessage(const char* msg)
 {
@@ -278,6 +278,9 @@ void CMMCore::logMessage(const char* msg)
 
 /**
  * Record text message in the log file.
+ *
+ * @param msg        the message to log
+ * @param debugOnly  if true, log at debug level instead of info level
  */
 void CMMCore::logMessage(const char* msg, bool debugOnly)
 {
@@ -288,6 +291,9 @@ void CMMCore::logMessage(const char* msg, bool debugOnly)
 
 /**
  * Record text message in the log file at the specified level.
+ *
+ * @param msg    the message to log
+ * @param level  the log level
  */
 void CMMCore::log(const char* msg, mmcore::LogLevel level)
 {
@@ -298,6 +304,10 @@ void CMMCore::log(const char* msg, mmcore::LogLevel level)
 /**
  * Record text message in the log file at the specified level, with a
  * caller-specified logger name as the component label.
+ *
+ * @param msg         the message to log
+ * @param level       the log level
+ * @param loggerName  the component label to log under
  */
 void CMMCore::log(const char* msg, mmcore::LogLevel level,
       const char* loggerName)
@@ -313,6 +323,8 @@ void CMMCore::log(const char* msg, mmcore::LogLevel level,
  * 
  * It is not recommended to mix use of this function with enableDebugLog() and
  * debugLogEnabled().
+ *
+ * @param level  the lowest level of messages to record
  */
 void CMMCore::setPrimaryLogLevel(mmcore::LogLevel level)
 {
@@ -382,6 +394,8 @@ bool CMMCore::stderrLogEnabled()
  * 
  * It is not recommended to mix use of this function with enableDebugLog() and
  * debugLogEnabled().
+ *
+ * @param level  the lowest level of messages to display
  */
 void CMMCore::setStderrLogLevel(mmcore::LogLevel level)
 {
@@ -441,7 +455,8 @@ void CMMCore::stopSecondaryLogFile(int handle) MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Displays core version.
+ * Returns the MMCore version as a string of the form
+ * "MMCore version X.Y.Z".
  */
 std::string CMMCore::getVersionInfo() const
 {
@@ -462,25 +477,29 @@ int CMMCore::getMMCoreVersionPatch() { return MMCore_versionPatch; }
 
 /**
  * Get available devices from the specified device library.
+ *
+ * @param library  the device adapter (library) name
  */
 std::vector<std::string>
-CMMCore::getAvailableDevices(const char* moduleName) MMCORE_LEGACY_THROW(CMMError)
+CMMCore::getAvailableDevices(const char* library) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::LoadedDeviceAdapter> module =
-      pluginManager_->GetDeviceAdapter(moduleName);
+      pluginManager_->GetDeviceAdapter(library);
    return module->GetAvailableDeviceNames();
 }
 
 /**
  * Get descriptions for available devices from the specified library.
+ *
+ * @param library  the device adapter (library) name
  */
 std::vector<std::string>
-CMMCore::getAvailableDeviceDescriptions(const char* moduleName) MMCORE_LEGACY_THROW(CMMError)
+CMMCore::getAvailableDeviceDescriptions(const char* library) MMCORE_LEGACY_THROW(CMMError)
 {
    // XXX It is a little silly that we return the list of descriptions, rather
    // than provide access to the description of each device.
    std::shared_ptr<mmi::LoadedDeviceAdapter> module =
-      pluginManager_->GetDeviceAdapter(moduleName);
+      pluginManager_->GetDeviceAdapter(library);
    std::vector<std::string> names = module->GetAvailableDeviceNames();
    std::vector<std::string> descriptions;
    descriptions.reserve(names.size());
@@ -494,14 +513,16 @@ CMMCore::getAvailableDeviceDescriptions(const char* moduleName) MMCORE_LEGACY_TH
 
 /**
  * Get type information for available devices from the specified library.
+ *
+ * @param library  the device adapter (library) name
  */
 std::vector<long>
-CMMCore::getAvailableDeviceTypes(const char* moduleName) MMCORE_LEGACY_THROW(CMMError)
+CMMCore::getAvailableDeviceTypes(const char* library) MMCORE_LEGACY_THROW(CMMError)
 {
    // XXX It is a little silly that we return the list of types, rather than
    // provide access to the type of each device.
    std::shared_ptr<mmi::LoadedDeviceAdapter> module =
-      pluginManager_->GetDeviceAdapter(moduleName);
+      pluginManager_->GetDeviceAdapter(library);
    std::vector<std::string> names = module->GetAvailableDeviceNames();
    std::vector<long> types;
    types.reserve(names.size());
@@ -601,6 +622,9 @@ Configuration CMMCore::getSystemStateCache() const
 /**
  * Returns a partial state of the system, only for devices included in the
  * specified configuration.
+ *
+ * @param group   the configuration group name
+ * @param config  the configuration (preset) name
  */
 Configuration CMMCore::getConfigState(const char* group, const char* config) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -621,6 +645,8 @@ Configuration CMMCore::getConfigState(const char* group, const char* config) MMC
 /**
  * Returns the partial state of the system, only for the devices included in the
  * specified group. It will create a union of all devices referenced in a group.
+ *
+ * @param group  the configuration group name
  */
 Configuration CMMCore::getConfigGroupState(const char* group) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -630,6 +656,8 @@ Configuration CMMCore::getConfigGroupState(const char* group) MMCORE_LEGACY_THRO
 /**
  * Returns the partial state of the system cache, only for the devices included in the
  * specified group. It will create a union of all devices referenced in a group.
+ *
+ * @param group  the configuration group name
  */
 Configuration CMMCore::getConfigGroupStateFromCache(const char* group) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -639,6 +667,9 @@ Configuration CMMCore::getConfigGroupStateFromCache(const char* group) MMCORE_LE
 /**
  * Returns the partial state of the system, only for the devices included in the
  * specified group. It will create a union of all devices referenced in a group.
+ *
+ * @param group      the configuration group name
+ * @param fromCache  use the system state cache instead of querying the devices
  */
 Configuration CMMCore::getConfigGroupState(const char* group, bool fromCache) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -875,9 +906,10 @@ void CMMCore::removeAllDeviceRoles() {
 
 /**
  * Unloads the device from the core and adjusts all configuration data.
+ *
+ * @param label  the device label
  */
-void CMMCore::unloadDevice(const char* label///< the name of the device to unload
-                           ) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::unloadDevice(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
    // "Core" cannot be unloaded.
    if (label != nullptr && std::string(label) == MM::g_Keyword_CoreDevice)
@@ -981,7 +1013,11 @@ void CMMCore::reset() MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Calls Initialize() method for each loaded device.
- * Parallel implemnetation should be faster
+ *
+ * If the ParallelDeviceInitialization feature is enabled (the default),
+ * serial ports are initialized first, then devices from different device
+ * adapters are initialized in parallel. Otherwise, devices are initialized
+ * one at a time. See enableFeature().
  */
 void CMMCore::initializeAllDevices() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1084,7 +1120,7 @@ void CMMCore::initializeAllDevicesParallel() MMCORE_LEGACY_THROW(CMMError)
    }
 
    // second round, spin up threads to initialize non-port devices, one thread per module
-   std::vector<std::future<int>> futures;
+   std::vector<std::future<void>> futures;
    for (auto& moduleDevices : moduleMap) {
       auto f = std::async(std::launch::async, &CMMCore::initializeVectorOfDevices, this, moduleDevices.second);
       futures.push_back(std::move(f));
@@ -1127,14 +1163,13 @@ void CMMCore::initializeAllDevicesParallel() MMCORE_LEGACY_THROW(CMMError)
  * This helper function is executed by a single thread, allowing initializeAllDevices to operate multi-threaded.
  * All devices are supposed to originate from the same device adapter
  */
-int CMMCore::initializeVectorOfDevices(std::vector<std::pair<std::shared_ptr<mmi::DeviceInstance>, std::string>> devicesLabels) {
-   for (auto& deviceLabel : devicesLabels) {
+void CMMCore::initializeVectorOfDevices(std::vector<std::pair<std::shared_ptr<mmi::DeviceInstance>, std::string>> pDevices) {
+   for (auto& deviceLabel : pDevices) {
       mmi::DeviceModuleLockGuard guard(deviceLabel.first);
       LOG_INFO(coreLogger_) << "Will initialize device " << deviceLabel.second;
       deviceLabel.first->Initialize();
       LOG_INFO(coreLogger_) << "Did initialize device " << deviceLabel.second;
    }
-   return DEVICE_OK;
 }
 
 /**
@@ -1152,8 +1187,7 @@ MMCORE_DEPRECATED void CMMCore::updateCoreProperties() MMCORE_LEGACY_THROW(CMMEr
  *
  * @param label   the device label
  */
-void CMMCore::initializeDevice(const char* label ///< the device to initialize
-                               ) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::initializeDevice(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::DeviceInstance> pDevice = deviceManager_->GetDevice(label);
 
@@ -1190,7 +1224,8 @@ CMMCore::getDeviceInitializationState(const char* label) const MMCORE_LEGACY_THR
 
 
 /**
- * Updates the state of the entire hardware.
+ * Updates the system state cache by reading all property values from all
+ * devices.
  */
 void CMMCore::updateSystemStateCache()
 {
@@ -1202,6 +1237,8 @@ void CMMCore::updateSystemStateCache()
 
 /**
  * Returns device type.
+ *
+ * @param label  the device label
  */
 MM::DeviceType CMMCore::getDeviceType(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1215,6 +1252,8 @@ MM::DeviceType CMMCore::getDeviceType(const char* label) MMCORE_LEGACY_THROW(CMM
 
 /**
  * Returns device library (aka module, device adapter) name.
+ *
+ * @param label  the device label
  */
 std::string CMMCore::getDeviceLibrary(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1228,7 +1267,18 @@ std::string CMMCore::getDeviceLibrary(const char* label) MMCORE_LEGACY_THROW(CMM
 }
 
 /**
- * Forcefully unload a library. Experimental. Don't use.
+ * Unload a device adapter.
+ *
+ * We do not currently have support for unloading regular device adapters that
+ * are loaded from libraries (DLLs).
+ *
+ * Only adapters loaded with loadClientDeviceAdapter() can be unloaded.
+ *
+ * Any devices from the adapter will be unloaded first. Do not call this
+ * function when devices from other adapters (e.g. Utilities) may be depending
+ * on them.
+ *
+ * @param moduleName  the device adapter (library) name
  */
 void CMMCore::unloadLibrary(const char* moduleName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1263,6 +1313,8 @@ void CMMCore::unloadLibrary(const char* moduleName) MMCORE_LEGACY_THROW(CMMError
  * Returns device name for a given device label.
  * "Name" is determined by the library and is immutable, while "label" is
  * user assigned and represents a high-level handle to a device.
+ *
+ * @param label  the device label
  */
 std::string CMMCore::getDeviceName(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1276,43 +1328,50 @@ std::string CMMCore::getDeviceName(const char* label) MMCORE_LEGACY_THROW(CMMErr
 
 /**
  * Returns parent device.
+ *
+ * @param peripheralLabel  the peripheral device label
  */
-std::string CMMCore::getParentLabel(const char* label) MMCORE_LEGACY_THROW(CMMError)
+std::string CMMCore::getParentLabel(const char* peripheralLabel) MMCORE_LEGACY_THROW(CMMError)
 {
-   if (IsCoreDeviceLabel(label))
+   if (IsCoreDeviceLabel(peripheralLabel))
       // XXX Should be a throw
       return "";
-   std::shared_ptr<mmi::DeviceInstance> device = deviceManager_->GetDevice(label);
+   std::shared_ptr<mmi::DeviceInstance> device = deviceManager_->GetDevice(peripheralLabel);
    mmi::DeviceModuleLockGuard guard(device);
    return device->GetParentID();
 }
 
 /**
  * Sets parent device label
+ *
+ * @param deviceLabel     the peripheral device label
+ * @param parentHubLabel  the hub device label, or an empty string for no parent
  */
-void CMMCore::setParentLabel(const char* label, const char* parentLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setParentLabel(const char* deviceLabel, const char* parentHubLabel) MMCORE_LEGACY_THROW(CMMError)
 {
-   if (IsCoreDeviceLabel(label))
+   if (IsCoreDeviceLabel(deviceLabel))
       // XXX Should be a throw
       return; // core can't have parent ID
-   std::shared_ptr<mmi::DeviceInstance> pDev = deviceManager_->GetDevice(label);
-   if (parentLabel && std::string(parentLabel).empty()) {
+   std::shared_ptr<mmi::DeviceInstance> pDev = deviceManager_->GetDevice(deviceLabel);
+   if (parentHubLabel && std::string(parentHubLabel).empty()) {
       // Empty label is acceptable, meaning no parent
    }
    else {
       // Note that the parent device is not checked for existence
       // XXX Should we require that the parent device exist?
-      CheckDeviceLabel(parentLabel);
+      CheckDeviceLabel(parentHubLabel);
    }
 
    mmi::DeviceModuleLockGuard guard(pDev);
-   pDev->SetParentID(parentLabel);
+   pDev->SetParentID(parentHubLabel);
 }
 
 
 /**
  * Returns description text for a given device label.
  * "Description" is determined by the library and is immutable.
+ *
+ * @param label  the device label
  */
 std::string CMMCore::getDeviceDescription(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -1399,7 +1458,8 @@ bool CMMCore::deviceBusy(const char* label) MMCORE_LEGACY_THROW(CMMError)
 /**
  * Sets the timeout for all wait commands.
  *
- * @param timeoutMs the timeout in milliseconds (must be positive)
+ * @param timeoutMs the timeout in milliseconds; values of 0 or less are
+ *                  ignored
  */
 void CMMCore::setTimeoutMs(long timeoutMs)
 {
@@ -1633,15 +1693,15 @@ void CMMCore::waitForConfig(const char* group, const char* configName) MMCORE_LE
 
 /**
  * Sets the position of the stage in microns.
- * @param label     the stage device label
- * @param position  the desired stage position, in microns
+ * @param stageLabel  the stage device label
+ * @param position    the desired stage position, in microns
  */
-void CMMCore::setPosition(const char* label, double position) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPosition(const char* stageLabel, double position) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
-   LOG_DEBUG(coreLogger_) << "Will start absolute move of " << label <<
+   LOG_DEBUG(coreLogger_) << "Will start absolute move of " << stageLabel <<
       " to position " << std::fixed << std::setprecision(5) << position <<
       " um";
 
@@ -1665,15 +1725,15 @@ void CMMCore::setPosition(double position) MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Sets the relative position of the stage in microns.
- * @param label    the single-axis drive device label
- * @param d        the amount to move the stage, in microns (positive or negative)
+ * @param stageLabel  the single-axis drive device label
+ * @param d           the amount to move the stage, in microns (positive or negative)
  */
-void CMMCore::setRelativePosition(const char* label, double d) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setRelativePosition(const char* stageLabel, double d) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
-   LOG_DEBUG(coreLogger_) << "Will start relative move of " << label <<
+   LOG_DEBUG(coreLogger_) << "Will start relative move of " << stageLabel <<
       " by offset " << std::fixed << std::setprecision(5) << d << " um";
 
    mmi::DeviceModuleLockGuard guard(pStage);
@@ -1699,12 +1759,12 @@ void CMMCore::setRelativePosition(double d) MMCORE_LEGACY_THROW(CMMError)
 /**
  * Returns the current position of the stage in microns.
  * @return the position in microns
- * @param label     the single-axis drive device label
+ * @param stageLabel the single-axis drive device label
  */
-double CMMCore::getPosition(const char* label) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getPosition(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
    double pos;
@@ -1729,16 +1789,16 @@ double CMMCore::getPosition() MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Sets the position of the XY stage in microns.
- * @param label  the XY stage device label
- * @param x      the X axis position in microns
- * @param y      the Y axis position in microns
+ * @param xyStageLabel  the XY stage device label
+ * @param x             the X axis position in microns
+ * @param y             the Y axis position in microns
  */
-void CMMCore::setXYPosition(const char* label, double x, double y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setXYPosition(const char* xyStageLabel, double x, double y) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
-   LOG_DEBUG(coreLogger_) << "Will start absolute move of " << label <<
+   LOG_DEBUG(coreLogger_) << "Will start absolute move of " << xyStageLabel <<
       " to position (" << std::fixed << std::setprecision(3) << x << ", " <<
       y << ") um";
 
@@ -1764,16 +1824,16 @@ void CMMCore::setXYPosition(double x, double y) MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Sets the relative position of the XY stage in microns.
- * @param label  the xy stage device label
- * @param dx     the distance to move in X (positive or negative)
- * @param dy     the distance to move in Y (positive or negative)
+ * @param xyStageLabel  the xy stage device label
+ * @param dx            the distance to move in X (positive or negative)
+ * @param dy            the distance to move in Y (positive or negative)
  */
-void CMMCore::setRelativeXYPosition(const char* label, double dx, double dy) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setRelativeXYPosition(const char* xyStageLabel, double dx, double dy) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
-   LOG_DEBUG(coreLogger_) << "Will start relative move of " << label <<
+   LOG_DEBUG(coreLogger_) << "Will start relative move of " << xyStageLabel <<
       " by (" << std::fixed << std::setprecision(3) << dx << ", " << dy <<
       ") um";
 
@@ -1798,17 +1858,17 @@ void CMMCore::setRelativeXYPosition(double dx, double dy) MMCORE_LEGACY_THROW(CM
 
 /**
  * Obtains the current position of the XY stage in microns.
- * @param label   the stage device label
- * @param x            a return parameter yielding the X position in microns
- * @param y            a return parameter yielding the Y position in microns
+ * @param xyStageLabel the stage device label
+ * @param x_stage      a return parameter yielding the X position in microns
+ * @param y_stage      a return parameter yielding the Y position in microns
  */
-void CMMCore::getXYPosition(const char* label, double& x, double& y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::getXYPosition(const char* xyStageLabel, double& x_stage, double& y_stage) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
-   int ret = pXYStage->GetPositionUm(x, y);
+   int ret = pXYStage->GetPositionUm(x_stage, y_stage);
    if (ret != DEVICE_OK)
    {
       logError(pXYStage->GetName().c_str(), getDeviceErrorText(ret, pXYStage).c_str());
@@ -1819,23 +1879,23 @@ void CMMCore::getXYPosition(const char* label, double& x, double& y) MMCORE_LEGA
 /**
  * Obtains the current position of the XY stage in microns. Uses the current
  * XY stage device.
- * @param x            a return parameter yielding the X position in microns
- * @param y            a return parameter yielding the Y position in microns
+ * @param x_stage      a return parameter yielding the X position in microns
+ * @param y_stage      a return parameter yielding the Y position in microns
  */
-void CMMCore::getXYPosition(double& x, double& y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::getXYPosition(double& x_stage, double& y_stage) MMCORE_LEGACY_THROW(CMMError)
 {
-    getXYPosition(getXYStageDevice().c_str(), x, y);
+    getXYPosition(getXYStageDevice().c_str(), x_stage, y_stage);
 }
 
 /**
  * Obtains the current position of the X axis of the XY stage in microns.
  * @return    the x position
- * @param  label   the stage device label
+ * @param  xyStageLabel the stage device label
  */
-double CMMCore::getXPosition(const char* label) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getXPosition(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    double x, y;
@@ -1862,12 +1922,12 @@ double CMMCore::getXPosition() MMCORE_LEGACY_THROW(CMMError)
 /**
  * Obtains the current position of the Y axis of the XY stage in microns.
  * @return   the y position
- * @param   label   the stage device label
+ * @param   xyStageLabel the stage device label
  */
-double CMMCore::getYPosition(const char* label) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getYPosition(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    double x, y;
@@ -1896,28 +1956,28 @@ double CMMCore::getYPosition() MMCORE_LEGACY_THROW(CMMError)
  *
  * Not all stages support this operation; check before use.
  *
- * @param label    the stage device label (either XY or focus/Z stage)
+ * @param xyOrZStageLabel the stage device label (either XY or focus/Z stage)
  */
-void CMMCore::stop(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::stop(const char* xyOrZStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::DeviceInstance> stage =
-      deviceManager_->GetDevice(label);
+      deviceManager_->GetDevice(xyOrZStageLabel);
 
    std::shared_ptr<mmi::StageInstance> zStage =
       std::dynamic_pointer_cast<mmi::StageInstance>(stage);
    if (zStage)
    {
-      LOG_DEBUG(coreLogger_) << "Will stop stage " << label;
+      LOG_DEBUG(coreLogger_) << "Will stop stage " << xyOrZStageLabel;
 
       mmi::DeviceModuleLockGuard guard(zStage);
       int ret = zStage->Stop();
       if (ret != DEVICE_OK)
       {
-         logError(label, getDeviceErrorText(ret, zStage).c_str());
+         logError(xyOrZStageLabel, getDeviceErrorText(ret, zStage).c_str());
          throw CMMError(getDeviceErrorText(ret, zStage));
       }
 
-      LOG_DEBUG(coreLogger_) << "Did stop stage " << label;
+      LOG_DEBUG(coreLogger_) << "Did stop stage " << xyOrZStageLabel;
       return;
    }
 
@@ -1925,21 +1985,21 @@ void CMMCore::stop(const char* label) MMCORE_LEGACY_THROW(CMMError)
       std::dynamic_pointer_cast<mmi::XYStageInstance>(stage);
    if (xyStage)
    {
-      LOG_DEBUG(coreLogger_) << "Will stop xy stage " << label;
+      LOG_DEBUG(coreLogger_) << "Will stop xy stage " << xyOrZStageLabel;
 
       mmi::DeviceModuleLockGuard guard(xyStage);
       int ret = xyStage->Stop();
       if (ret != DEVICE_OK)
       {
-         logError(label, getDeviceErrorText(ret, xyStage).c_str());
+         logError(xyOrZStageLabel, getDeviceErrorText(ret, xyStage).c_str());
          throw CMMError(getDeviceErrorText(ret, xyStage));
       }
 
-      LOG_DEBUG(coreLogger_) << "Did stop xy stage " << label;
+      LOG_DEBUG(coreLogger_) << "Did stop xy stage " << xyOrZStageLabel;
       return;
    }
 
-   throw CMMError("Cannot stop " + ToQuotedString(label) +
+   throw CMMError("Cannot stop " + ToQuotedString(xyOrZStageLabel) +
          ": not a stage");
 }
 
@@ -1950,28 +2010,28 @@ void CMMCore::stop(const char* label) MMCORE_LEGACY_THROW(CMMError)
  * calling this method, as it can cause large stage movements, potentially
  * resulting in collision (e.g. with an expensive objective lens).
  *
- * @param label    the stage device label (either XY or focus/Z stage)
+ * @param xyOrZStageLabel the stage device label (either XY or focus/Z stage)
  */
-void CMMCore::home(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::home(const char* xyOrZStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::DeviceInstance> stage =
-      deviceManager_->GetDevice(label);
+      deviceManager_->GetDevice(xyOrZStageLabel);
 
    std::shared_ptr<mmi::StageInstance> zStage =
       std::dynamic_pointer_cast<mmi::StageInstance>(stage);
    if (zStage)
    {
-      LOG_DEBUG(coreLogger_) << "Will home stage " << label;
+      LOG_DEBUG(coreLogger_) << "Will home stage " << xyOrZStageLabel;
 
       mmi::DeviceModuleLockGuard guard(zStage);
       int ret = zStage->Home();
       if (ret != DEVICE_OK)
       {
-         logError(label, getDeviceErrorText(ret, zStage).c_str());
+         logError(xyOrZStageLabel, getDeviceErrorText(ret, zStage).c_str());
          throw CMMError(getDeviceErrorText(ret, zStage));
       }
 
-      LOG_DEBUG(coreLogger_) << "Did home stage " << label;
+      LOG_DEBUG(coreLogger_) << "Did home stage " << xyOrZStageLabel;
       return;
    }
 
@@ -1979,21 +2039,21 @@ void CMMCore::home(const char* label) MMCORE_LEGACY_THROW(CMMError)
       std::dynamic_pointer_cast<mmi::XYStageInstance>(stage);
    if (xyStage)
    {
-      LOG_DEBUG(coreLogger_) << "Will home xy stage " << label;
+      LOG_DEBUG(coreLogger_) << "Will home xy stage " << xyOrZStageLabel;
 
       mmi::DeviceModuleLockGuard guard(xyStage);
       int ret = xyStage->Home();
       if (ret != DEVICE_OK)
       {
-         logError(label, getDeviceErrorText(ret, xyStage).c_str());
+         logError(xyOrZStageLabel, getDeviceErrorText(ret, xyStage).c_str());
          throw CMMError(getDeviceErrorText(ret, xyStage));
       }
 
-      LOG_DEBUG(coreLogger_) << "Did home xy stage " << label;
+      LOG_DEBUG(coreLogger_) << "Did home xy stage " << xyOrZStageLabel;
       return;
    }
 
-   throw CMMError("Cannot home " + ToQuotedString(label) +
+   throw CMMError("Cannot home " + ToQuotedString(xyOrZStageLabel) +
          ": not a stage");
 }
 
@@ -2003,22 +2063,22 @@ void CMMCore::home(const char* label) MMCORE_LEGACY_THROW(CMMError)
  * The current position becomes the new origin. Not to be confused with
  * setAdapterOriginXY().
  *
- * @param label    the stage device label
+ * @param xyStageLabel the stage device label
  */
-void CMMCore::setOriginXY(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setOriginXY(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    int ret = pXYStage->SetOrigin();
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pXYStage).c_str());
+      logError(xyStageLabel, getDeviceErrorText(ret, pXYStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pXYStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Zeroed xy stage " << label << " at current position";
+   LOG_DEBUG(coreLogger_) << "Zeroed xy stage " << xyStageLabel << " at current position";
 }
 
 /**
@@ -2037,27 +2097,27 @@ void CMMCore::setOriginXY() MMCORE_LEGACY_THROW(CMMError)
  *
  * The current position becomes the new X = 0.
  *
- * @param label    the xy stage device label
+ * @param xyStageLabel the xy stage device label
  */
-void CMMCore::setOriginX(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setOriginX(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    int ret = pXYStage->SetXOrigin();
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pXYStage).c_str());
+      logError(xyStageLabel, getDeviceErrorText(ret, pXYStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pXYStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Zeroed x coordinate of xy stage " << label <<
+   LOG_DEBUG(coreLogger_) << "Zeroed x coordinate of xy stage " << xyStageLabel <<
       " at current position";
 }
 
 /**
- * Zero the given XY stage's X coordinate at the current position.
+ * Zero the current XY stage's X coordinate at the current position.
  *
  * The current position becomes the new X = 0.
  */
@@ -2071,27 +2131,27 @@ void CMMCore::setOriginX() MMCORE_LEGACY_THROW(CMMError)
  *
  * The current position becomes the new Y = 0.
  *
- * @param label    the xy stage device label
+ * @param xyStageLabel the xy stage device label
  */
-void CMMCore::setOriginY(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setOriginY(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    int ret = pXYStage->SetYOrigin();
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pXYStage).c_str());
+      logError(xyStageLabel, getDeviceErrorText(ret, pXYStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pXYStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Zeroed y coordinate of xy stage " << label <<
+   LOG_DEBUG(coreLogger_) << "Zeroed y coordinate of xy stage " << xyStageLabel <<
       " at current position";
 }
 
 /**
- * Zero the given XY stage's Y coordinate at the current position.
+ * Zero the current XY stage's Y coordinate at the current position.
  *
  * The current position becomes the new Y = 0.
  */
@@ -2106,22 +2166,22 @@ void CMMCore::setOriginY() MMCORE_LEGACY_THROW(CMMError)
  * The current position becomes the new origin (Z = 0). Not to be confused with
  * setAdapterOrigin().
  *
- * @param label    the stage device label
+ * @param stageLabel the stage device label
  */
-void CMMCore::setOrigin(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setOrigin(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
    int ret = pStage->SetOrigin();
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pStage).c_str());
+      logError(stageLabel, getDeviceErrorText(ret, pStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Zeroed stage " << label << " at current position";
+   LOG_DEBUG(coreLogger_) << "Zeroed stage " << stageLabel << " at current position";
 }
 
 /**
@@ -2142,23 +2202,23 @@ void CMMCore::setOrigin() MMCORE_LEGACY_THROW(CMMError)
  * support this functionality; it is recommended that setOrigin() be used
  * instead where available.
  *
- * @param label    the stage device label
- * @param newZUm   the new coordinate to assign to the current Z position
+ * @param stageLabel  the stage device label
+ * @param newZUm      the new coordinate to assign to the current Z position
  */
-void CMMCore::setAdapterOrigin(const char* label, double newZUm) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setAdapterOrigin(const char* stageLabel, double newZUm) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
    int ret = pStage->SetAdapterOriginUm(newZUm);
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pStage).c_str());
+      logError(stageLabel, getDeviceErrorText(ret, pStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Adapter-zeroed stage " << label <<
+   LOG_DEBUG(coreLogger_) << "Adapter-zeroed stage " << stageLabel <<
       ", assigning coordinate " << std::fixed << std::setprecision(5) <<
       newZUm << " um to the current position";
 }
@@ -2183,25 +2243,25 @@ void CMMCore::setAdapterOrigin(double newZUm) MMCORE_LEGACY_THROW(CMMError)
  * The current position of the stage becomes (newXUm, newYUm). It is
  * recommended that setOriginXY() be used instead where available.
  *
- * @param label    the XY stage device label
- * @param newXUm   the new coordinate to assign to the current X position
- * @param newYUm   the new coordinate to assign to the current Y position
+ * @param xyStageLabel  the XY stage device label
+ * @param newXUm        the new coordinate to assign to the current X position
+ * @param newYUm        the new coordinate to assign to the current Y position
  */
-void CMMCore::setAdapterOriginXY(const char* label,
+void CMMCore::setAdapterOriginXY(const char* xyStageLabel,
       double newXUm, double newYUm) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pXYStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pXYStage);
    int ret = pXYStage->SetAdapterOriginUm(newXUm, newYUm);
    if (ret != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(ret, pXYStage).c_str());
+      logError(xyStageLabel, getDeviceErrorText(ret, pXYStage).c_str());
       throw CMMError(getDeviceErrorText(ret, pXYStage).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Adapter-zeroed XY stage " << label <<
+   LOG_DEBUG(coreLogger_) << "Adapter-zeroed XY stage " << xyStageLabel <<
       ", assigning coordinates (" << std::fixed << std::setprecision(3) <<
       newXUm << ", " << newYUm << ") um to the current position";
 }
@@ -2234,6 +2294,8 @@ void CMMCore::setAdapterOriginXY(double newXUm, double newYUm) MMCORE_LEGACY_THR
  *
  * An exception is thrown if the direction has not been set and the device
  * encounters an error when determining the default direction.
+ *
+ * @param stageLabel  the focus stage device label
  */
 int CMMCore::getFocusDirection(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -2257,6 +2319,9 @@ int CMMCore::getFocusDirection(const char* stageLabel) MMCORE_LEGACY_THROW(CMMEr
  *
  * For legacy reasons, an exception is not thrown if there is an error.
  * Instead, nothing is done if stageLabel is not a valid focus stage.
+ *
+ * @param stageLabel  the focus stage device label
+ * @param sign        the focus direction: positive, negative, or 0 for unknown
  */
 void CMMCore::setFocusDirection(const char* stageLabel, int sign)
 {
@@ -2302,8 +2367,8 @@ bool CMMCore::isExposureSequenceable(const char* cameraLabel) MMCORE_LEGACY_THRO
 
 
 /**
- * Starts an ongoing sequence of triggered exposures in a camera
- * This should only be called for cameras where exposure time is sequenceable
+ * Starts an ongoing sequence of triggered exposures in a camera.
+ * This should only be called for cameras where exposure time is sequenceable.
  * @param cameraLabel    the camera device label
  */
 void CMMCore::startExposureSequence(const char* cameraLabel) MMCORE_LEGACY_THROW(CMMError)
@@ -2319,8 +2384,8 @@ void CMMCore::startExposureSequence(const char* cameraLabel) MMCORE_LEGACY_THROW
 }
 
 /**
- * Stops an ongoing sequence of triggered exposures in a camera
- * This should only be called for cameras where exposure time is sequenceable
+ * Stops an ongoing sequence of triggered exposures in a camera.
+ * This should only be called for cameras where exposure time is sequenceable.
  * @param cameraLabel   the camera device label
  */
 void CMMCore::stopExposureSequence(const char* cameraLabel) MMCORE_LEGACY_THROW(CMMError)
@@ -2357,17 +2422,17 @@ long CMMCore::getExposureSequenceMaxLength(const char* cameraLabel) MMCORE_LEGAC
 /**
  * Transfer a sequence of exposure times to the camera.
  * This should only be called for cameras where exposure time is sequenceable
- * @param cameraLabel      the camera device label
- * @param exposureTime_ms  sequence of exposure times the camera will use during a sequence acquisition
+ * @param cameraLabel          the camera device label
+ * @param exposureSequence_ms  sequence of exposure times the camera will use during a sequence acquisition
  */
-void CMMCore::loadExposureSequence(const char* cameraLabel, std::vector<double> exposureTime_ms) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::loadExposureSequence(const char* cameraLabel, std::vector<double> exposureSequence_ms) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCamera =
       deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    unsigned long maxLength = getExposureSequenceMaxLength(cameraLabel);
-   if (exposureTime_ms.size() > maxLength) {
-      throw CMMError("The length of the requested exposure sequence (" + ToString(exposureTime_ms.size()) +
+   if (exposureSequence_ms.size() > maxLength) {
+      throw CMMError("The length of the requested exposure sequence (" + ToString(exposureSequence_ms.size()) +
             ") exceeds the maximum allowed (" + ToString(maxLength) +
             ") by the camera " + ToQuotedString(cameraLabel));
    }
@@ -2380,7 +2445,7 @@ void CMMCore::loadExposureSequence(const char* cameraLabel, std::vector<double> 
       throw CMMError(getDeviceErrorText(ret, pCamera));
 
    std::vector<double>::iterator it;
-   for ( it=exposureTime_ms.begin() ; it < exposureTime_ms.end(); it++ )
+   for ( it=exposureSequence_ms.begin() ; it < exposureSequence_ms.end(); it++ )
    {
       ret = pCamera->AddToExposureSequence(*it);
       if (ret != DEVICE_OK)
@@ -2393,13 +2458,15 @@ void CMMCore::loadExposureSequence(const char* cameraLabel, std::vector<double> 
 }
 
 /**
-* Queries whether this stage uses callbacks to signal position changes
-* When false, use polling to stay updated about the positionf of the stage
+* Queries whether this stage uses callbacks to signal position changes.
+* When false, use polling to stay updated about the position of the stage.
+*
+* @param stageLabel  the stage device label
 */
-bool CMMCore::isStageUsingCallbacks(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isStageUsingCallbacks(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2413,13 +2480,13 @@ bool CMMCore::isStageUsingCallbacks(const char* label) MMCORE_LEGACY_THROW(CMMEr
 
 /**
  * Queries stage if it can be used in a sequence
- * @param label   the stage device label
+ * @param stageLabel the stage device label
  * @return   true if the stage can be sequenced
  */
-bool CMMCore::isStageSequenceable(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isStageSequenceable(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2432,15 +2499,15 @@ bool CMMCore::isStageSequenceable(const char* label) MMCORE_LEGACY_THROW(CMMErro
 }
 
 /**
- * Queries if the stage can be used in a linear sequence
+ * Queries if the stage can be used in a linear sequence.
  * A linear sequence is defined by a stepsize and number of slices
- * @param label   the stage device label
+ * @param stageLabel the stage device label
  * @return   true if the stage supports linear sequences
  */
-bool CMMCore::isStageLinearSequenceable(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isStageLinearSequenceable(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2453,14 +2520,14 @@ bool CMMCore::isStageLinearSequenceable(const char* label) MMCORE_LEGACY_THROW(C
 }
 
 /**
- * Starts an ongoing sequence of triggered events in a stage
- * This should only be called for stages
- * @param label    the stage device label
+ * Starts an ongoing sequence of triggered events in a stage.
+ * This should only be called for stages that are sequenceable.
+ * @param stageLabel the stage device label
  */
-void CMMCore::startStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::startStageSequence(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2470,14 +2537,14 @@ void CMMCore::startStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError
 }
 
 /**
- * Stops an ongoing sequence of triggered events in a stage
+ * Stops an ongoing sequence of triggered events in a stage.
  * This should only be called for stages that are sequenceable
- * @param label    the stage device label
+ * @param stageLabel the stage device label
  */
-void CMMCore::stopStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::stopStageSequence(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2489,13 +2556,13 @@ void CMMCore::stopStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError)
 /**
  * Gets the maximum length of a stage's position sequence.
  * This should only be called for stages that are sequenceable
- * @param label    the stage device label
+ * @param stageLabel the stage device label
  * @return         the maximum length (integer)
  */
-long CMMCore::getStageSequenceMaxLength(const char* label) MMCORE_LEGACY_THROW(CMMError)
+long CMMCore::getStageSequenceMaxLength(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
    long length;
@@ -2507,21 +2574,21 @@ long CMMCore::getStageSequenceMaxLength(const char* label) MMCORE_LEGACY_THROW(C
 }
 
 /**
- * Transfer a sequence of events/states/whatever to the device
- * This should only be called for device-properties that are sequenceable
- * @param label              the device label
+ * Transfer a sequence of positions to the stage.
+ * This should only be called for stages that are sequenceable.
+ * @param stageLabel         the stage device label
  * @param positionSequence   a sequence of positions that the stage will execute in response to external triggers
  */
-void CMMCore::loadStageSequence(const char* label, std::vector<double> positionSequence) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::loadStageSequence(const char* stageLabel, std::vector<double> positionSequence) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
-   unsigned long maxLength = getStageSequenceMaxLength(label);
+   unsigned long maxLength = getStageSequenceMaxLength(stageLabel);
    if (positionSequence.size() > maxLength) {
       throw CMMError("The length of the requested stage sequence (" + ToString(positionSequence.size()) +
             ") exceeds the maximum allowed (" + ToString(maxLength) +
-            ") by the stage " + ToQuotedString(label));
+            ") by the stage " + ToQuotedString(stageLabel));
    }
 
    mmi::DeviceModuleLockGuard guard(pStage);
@@ -2545,21 +2612,19 @@ void CMMCore::loadStageSequence(const char* label, std::vector<double> positionS
 }
 
 /**
- * Loads a linear sequence (defined by stepsize and nr. of steps) into
- * the device.  Why was it not called loadStageLinearSequence???
- * @param label   Name of the stage device
- * @param dZ_um   Step size between slices in microns
- * @param nSlices    Number of slices fo ethis sequence
- *                   Presumably the sequence will repeat after this
- *                   number of TTLs was received
+ * Loads a linear sequence (defined by step size and number of steps) into
+ * the stage.
+ * @param stageLabel  the stage device label
+ * @param dZ_um       step size between slices in microns
+ * @param nSlices     number of slices in the sequence
  */
-void CMMCore::setStageLinearSequence(const char* label, double dZ_um, int nSlices) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setStageLinearSequence(const char* stageLabel, double dZ_um, int nSlices) MMCORE_LEGACY_THROW(CMMError)
 {
    if (nSlices < 0)
       throw CMMError("Linear sequence cannot have negative length");
 
    std::shared_ptr<mmi::StageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::StageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::StageInstance>(stageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2571,13 +2636,15 @@ void CMMCore::setStageLinearSequence(const char* label, double dZ_um, int nSlice
 
 
 /**
-* Queries whether this XYStage uses callbacks to signal position changes
-* When false, use polling to stay updated about the positionf of the stage
+* Queries whether this XYStage uses callbacks to signal position changes.
+* When false, use polling to stay updated about the position of the stage.
+*
+* @param xyStageLabel  the XY stage device label
 */
-bool CMMCore::isXYStageUsingCallbacks(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isXYStageUsingCallbacks(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2591,12 +2658,12 @@ bool CMMCore::isXYStageUsingCallbacks(const char* label) MMCORE_LEGACY_THROW(CMM
 
 /**
  * Queries XY stage if it can be used in a sequence
- * @param label    the XY stage device label
+ * @param xyStageLabel the XY stage device label
  */
-bool CMMCore::isXYStageSequenceable(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isXYStageSequenceable(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2611,14 +2678,14 @@ bool CMMCore::isXYStageSequenceable(const char* label) MMCORE_LEGACY_THROW(CMMEr
 
 
 /**
- * Starts an ongoing sequence of triggered events in an XY stage
- * This should only be called for stages
- * @param label       the XY stage device label
+ * Starts an ongoing sequence of triggered events in an XY stage.
+ * This should only be called for stages that are sequenceable.
+ * @param xyStageLabel the XY stage device label
  */
-void CMMCore::startXYStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::startXYStageSequence(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2628,14 +2695,14 @@ void CMMCore::startXYStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMErr
 }
 
 /**
- * Stops an ongoing sequence of triggered events in an XY stage
+ * Stops an ongoing sequence of triggered events in an XY stage.
  * This should only be called for stages that are sequenceable
- * @param label     the XY stage device label
+ * @param xyStageLabel the XY stage device label
  */
-void CMMCore::stopXYStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::stopXYStageSequence(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
 
@@ -2647,13 +2714,13 @@ void CMMCore::stopXYStageSequence(const char* label) MMCORE_LEGACY_THROW(CMMErro
 /**
  * Gets the maximum length of an XY stage's position sequence.
  * This should only be called for XY stages that are sequenceable
- * @param label   the XY stage device label
+ * @param xyStageLabel the XY stage device label
  * @return        the maximum allowed sequence length
  */
-long CMMCore::getXYStageSequenceMaxLength(const char* label) MMCORE_LEGACY_THROW(CMMError)
+long CMMCore::getXYStageSequenceMaxLength(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
    mmi::DeviceModuleLockGuard guard(pStage);
    long length;
@@ -2668,11 +2735,11 @@ long CMMCore::getXYStageSequenceMaxLength(const char* label) MMCORE_LEGACY_THROW
  * Transfer a sequence of stage positions to the xy stage.
  * xSequence and ySequence must have the same length.
  * This should only be called for XY stages that are sequenceable
- * @param label        the XY stage device label
+ * @param xyStageLabel the XY stage device label
  * @param xSequence    the sequence of x positions that the stage will execute in response to external triggers
  * @param ySequence    the sequence of y positions that the stage will execute in response to external triggers
  */
-void CMMCore::loadXYStageSequence(const char* label,
+void CMMCore::loadXYStageSequence(const char* xyStageLabel,
                                   std::vector<double> xSequence,
                                   std::vector<double> ySequence) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -2682,13 +2749,13 @@ void CMMCore::loadXYStageSequence(const char* label,
    }
 
    std::shared_ptr<mmi::XYStageInstance> pStage =
-      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::XYStageInstance>(xyStageLabel);
 
-   unsigned long maxLength = getXYStageSequenceMaxLength(label);
+   unsigned long maxLength = getXYStageSequenceMaxLength(xyStageLabel);
    if (xSequence.size() > maxLength) {
       throw CMMError("The length of the requested XY stage sequence (" + ToString(xSequence.size()) +
             ") exceeds the maximum allowed (" + ToString(maxLength) +
-            ") by the XY stage " + ToQuotedString(label));
+            ") by the XY stage " + ToQuotedString(xyStageLabel));
    }
 
    mmi::DeviceModuleLockGuard guard(pStage);
@@ -2715,7 +2782,8 @@ void CMMCore::loadXYStageSequence(const char* label,
 
 /**
  * Acquires a single image with current settings.
- * Snap is not allowed while the acquisition thread is run
+ *
+ * @throws CMMError if the camera is running a sequence acquisition
  */
 void CMMCore::snapImage() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -2797,8 +2865,8 @@ void CMMCore::snapImage() MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * If this option is enabled Shutter automatically opens and closes when the image
- * is acquired.
+ * If this option is enabled, the shutter automatically opens and closes when
+ * an image is acquired.
  * @param state      true for enabled
  */
 void CMMCore::setAutoShutter(bool state)
@@ -2902,7 +2970,7 @@ bool CMMCore::getShutterOpen() MMCORE_LEGACY_THROW(CMMError)
  * supported by the UI yet), RGB_32 (8 bits per component, 4 components), RGB_64
  * (16 bits per component, 4 components, not supported by UI yet).  
  * RGB buffers are expected to be in big endian ARGB format (ARGB8888), which means that
- * on little endian the format is BGRA888 
+ * on little endian the format is BGRA8888
  * (see: https://en.wikipedia.org/wiki/RGBA_color_model).
  *
  * @return a pointer to the internal image buffer.
@@ -2955,13 +3023,13 @@ void* CMMCore::getImage() MMCORE_LEGACY_THROW(CMMError)
  * Use to get the image acquired by snapImage
  *
  * Single channel cameras will return the content of their image buffer
- * irrespective of the channelNr argument
+ * irrespective of the numChannel argument.
  * Designed specifically for the SWIG wrapping for Java and scripting languages.
  *
- * @param channelNr   Channel number for which the image buffer is requested
+ * @param numChannel  Channel number for which the image buffer is requested
  * @return a pointer to the internal image buffer.
  */
-void* CMMCore::getImage(unsigned channelNr) MMCORE_LEGACY_THROW(CMMError)
+void* CMMCore::getImage(unsigned numChannel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> camera = currentCameraDevice_.lock();
    if (!camera)
@@ -2971,7 +3039,7 @@ void* CMMCore::getImage(unsigned channelNr) MMCORE_LEGACY_THROW(CMMError)
       void* pBuf(0);
       try {
          mmi::DeviceModuleLockGuard guard(camera);
-         pBuf = const_cast<unsigned char*> (camera->GetImageBuffer(channelNr));
+         pBuf = const_cast<unsigned char*> (camera->GetImageBuffer(numChannel));
 
          std::shared_ptr<mmi::ImageProcessorInstance> imageProcessor =
             currentImageProcessor_.lock();
@@ -2997,9 +3065,11 @@ void* CMMCore::getImage(unsigned channelNr) MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
-* Returns the size of the internal image buffer.
+* Returns the size of the current camera's image buffer.
 *
-* @return buffer size
+* For a multi-channel camera, this is the size of one channel's image.
+*
+* @return buffer size in bytes, or 0 if there is no current camera
 */
 long CMMCore::getImageBufferSize()
 {
@@ -3090,7 +3160,7 @@ void CMMCore::startSequenceAcquisition(long numImages, double unused, bool stopO
  * The difference between this method and the one with the same name but operating on the "default"
  * camera is that it does not automatically initialize the circular buffer.
  *
- * @param label            Label of the camera device.
+ * @param cameraLabel      Label of the camera device.
  * @param numImages        Number of images requested from the camera.
  * @param unused           Has no effect. Pass 0.0. See the default-camera
  *                         overload for details.
@@ -3098,10 +3168,10 @@ void CMMCore::startSequenceAcquisition(long numImages, double unused, bool stopO
  *                         circular buffer is full. If false, frames may be
  *                         skipped.
  */
-void CMMCore::startSequenceAcquisition(const char* label, long numImages, double unused, bool stopOnOverflow) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::startSequenceAcquisition(const char* cameraLabel, long numImages, double unused, bool stopOnOverflow) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCam =
-      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    mmi::DeviceModuleLockGuard guard(pCam);
    if(pCam->IsCapturing())
@@ -3120,7 +3190,7 @@ void CMMCore::startSequenceAcquisition(const char* label, long numImages, double
    callback_->ResetImageInsertionState();
    cbuf_->SetOverwriteData(!stopOnOverflow);
    LOG_DEBUG(coreLogger_) <<
-      "Will start sequence acquisition from camera " << label;
+      "Will start sequence acquisition from camera " << cameraLabel;
    // Forward `unused` to the device rather than substituting 0.0: a small
    // number of camera adapters (Andor) did implement this parameter, and
    // passing 0.0 unconditionally could regress them. The MM::Camera
@@ -3130,27 +3200,28 @@ void CMMCore::startSequenceAcquisition(const char* label, long numImages, double
       throw CMMError(getDeviceErrorText(nRet, pCam).c_str(), MMERR_DEVICE_GENERIC);
 
    LOG_DEBUG(coreLogger_) <<
-      "Did start sequence acquisition from camera " << label;
+      "Did start sequence acquisition from camera " << cameraLabel;
    // onSequenceAcquisitionStarted will be called by CoreCallback::PrepareForAcq
 }
 
 /**
  * Deprecated and only checks that the camera is not running a sequence acquisition.
  *
+ * @param cameraLabel  the camera device label
  * @deprecated
  */
 MMCORE_DEPRECATED
-void CMMCore::prepareSequenceAcquisition(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::prepareSequenceAcquisition(const char* cameraLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCam =
-      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    mmi::DeviceModuleLockGuard guard(pCam);
    if(pCam->IsCapturing())
       throw CMMError(getCoreErrorText(MMERR_NotAllowedDuringSequenceAcquisition).c_str(),
                      MMERR_NotAllowedDuringSequenceAcquisition);
 
-   LOG_DEBUG(coreLogger_) << "Prepare camera " << label << " for sequence acquisition (deprecated; no-op)";
+   LOG_DEBUG(coreLogger_) << "Prepare camera " << cameraLabel << " for sequence acquisition (deprecated; no-op)";
 }
 
 
@@ -3183,23 +3254,23 @@ void CMMCore::initializeCircularBuffer() MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Stops streaming camera sequence acquisition for a specified camera.
- * @param label   The camera name
+ * @param cameraLabel The camera name
  */
-void CMMCore::stopSequenceAcquisition(const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::stopSequenceAcquisition(const char* cameraLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCam =
-      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    mmi::DeviceModuleLockGuard guard(pCam);
-   LOG_DEBUG(coreLogger_) << "Will stop sequence acquisition from camera " << label;
+   LOG_DEBUG(coreLogger_) << "Will stop sequence acquisition from camera " << cameraLabel;
    int nRet = pCam->StopSequenceAcquisition();
    if (nRet != DEVICE_OK)
    {
-      logError(label, getDeviceErrorText(nRet, pCam).c_str());
+      logError(cameraLabel, getDeviceErrorText(nRet, pCam).c_str());
       throw CMMError(getDeviceErrorText(nRet, pCam).c_str(), MMERR_DEVICE_GENERIC);
    }
 
-   LOG_DEBUG(coreLogger_) << "Did stop sequence acquisition from camera " << label;
+   LOG_DEBUG(coreLogger_) << "Did stop sequence acquisition from camera " << cameraLabel;
    // onSequenceAcquisitionStopped will be called by CoreCallback::AcqFinished
 }
 
@@ -3280,8 +3351,8 @@ void CMMCore::stopSequenceAcquisition() MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Check if the current camera is acquiring the sequence
- * Returns false when the sequence is done
+ * Check if the current camera is acquiring the sequence.
+ * Returns false when the sequence is done.
  */
 bool CMMCore::isSequenceRunning() MMCORE_NOEXCEPT
 {
@@ -3302,13 +3373,15 @@ bool CMMCore::isSequenceRunning() MMCORE_NOEXCEPT
 };
 
 /**
- * Check if the specified camera is acquiring the sequence
- * Returns false when the sequence is done
+ * Check if the specified camera is acquiring the sequence.
+ * Returns false when the sequence is done.
+ *
+ * @param cameraLabel  the camera device label
  */
-bool CMMCore::isSequenceRunning(const char* label) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isSequenceRunning(const char* cameraLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCam =
-      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    mmi::DeviceModuleLockGuard guard(pCam);
    return pCam->IsCapturing();
@@ -3316,7 +3389,8 @@ bool CMMCore::isSequenceRunning(const char* label) MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Gets the last image from the circular buffer.
- * Returns 0 if the buffer is empty.
+ *
+ * @throws CMMError if the circular buffer is empty
  */
 void* CMMCore::getLastImage() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3330,6 +3404,15 @@ void* CMMCore::getLastImage() MMCORE_LEGACY_THROW(CMMError)
    }
 }
 
+/**
+ * Returns a pointer to the pixels of the image that was last inserted into the
+ * circular buffer, and provides its metadata.
+ *
+ * @param channel  not implemented; must be 0
+ * @param slice    not implemented; must be 0
+ * @param md       receives the metadata of the image
+ * @throws CMMError if the circular buffer is empty
+ */
 void* CMMCore::getLastImageMD(unsigned channel, unsigned slice, Metadata& md) const MMCORE_LEGACY_THROW(CMMError)
 {
    if (channel != 0)
@@ -3349,16 +3432,18 @@ void* CMMCore::getLastImageMD(unsigned channel, unsigned slice, Metadata& md) co
 }
 
 /**
- * Returns a pointer to the pixels of the image that was last inserted into the circular buffer
- * Also provides all metadata associated with that image
+ * Returns a pointer to the pixels of the image that was last inserted into the circular buffer.
+ * Also provides all metadata associated with that image.
  *
  * Supported data types are byte (8 bits per pixel, 1 component), short 
  * (16 bits per pixel, 1 component), float (32 bits per pixel, 1 component, not
  * supported by the UI yet), RGB_32 (8 bits per component, 4 components), RGB_64
  * (16 bits per component, 4 components, not supported by UI yet).  
  * RGB buffers are expected to be in big endian ARGB format (ARGB8888), which means that
- * on little endian the format is BGRA888 
+ * on little endian the format is BGRA8888
  * (see: https://en.wikipedia.org/wiki/RGBA_color_model).
+ *
+ * @param md  receives the metadata of the image
  */
 void* CMMCore::getLastImageMD(Metadata& md) const MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3366,16 +3451,19 @@ void* CMMCore::getLastImageMD(Metadata& md) const MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Returns a pointer to the pixels of the image that was inserted n images ago
- * Also provides all metadata associated with that image
+ * Returns a pointer to the pixels of the image that was inserted n images ago.
+ * Also provides all metadata associated with that image.
  *
  * Supported data types are byte (8 bits per pixel, 1 component), short 
  * (16 bits per pixel, 1 component), float (32 bits per pixel, 1 component, not
  * supported by the UI yet), RGB_32 (8 bits per component, 4 components), RGB_64
  * (16 bits per component, 4 components, not supported by UI yet).  
  * RGB buffers are expected to be in big endian ARGB format (ARGB8888), which means that
- * on little endian the format is BGRA888 
+ * on little endian the format is BGRA8888
  * (see: https://en.wikipedia.org/wiki/RGBA_color_model).
+ *
+ * @param n   how many images before the last one (0 for the last image)
+ * @param md  receives the metadata of the image
  */
 void* CMMCore::getNBeforeLastImageMD(unsigned long n, Metadata& md) const MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3391,15 +3479,16 @@ void* CMMCore::getNBeforeLastImageMD(unsigned long n, Metadata& md) const MMCORE
 
 /**
  * Gets and removes the next image from the circular buffer.
- * Returns 0 if the buffer is empty.
  *
  * Supported data types are byte (8 bits per pixel, 1 component), short 
  * (16 bits per pixel, 1 component), float (32 bits per pixel, 1 component, not
  * supported by the UI yet), RGB_32 (8 bits per component, 4 components), RGB_64
  * (16 bits per component, 4 components, not supported by UI yet).  
  * RGB buffers are expected to be in big endian ARGB format (ARGB8888), which means that
- * on little endian the format is BGRA888 
+ * on little endian the format is BGRA8888
  * (see: https://en.wikipedia.org/wiki/RGBA_color_model).
+ *
+ * @throws CMMError if the circular buffer is empty
  */
 void* CMMCore::popNextImage() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3413,8 +3502,12 @@ void* CMMCore::popNextImage() MMCORE_LEGACY_THROW(CMMError)
 /**
  * Gets and removes the next image (and metadata) from the circular buffer
  *
- * channel has not been implemented and shoudl always be 0.
- * slice has not been implement and should always be 0.
+ * channel has not been implemented and should always be 0.
+ * slice has not been implemented and should always be 0.
+ *
+ * @param channel  not implemented; must be 0
+ * @param slice    not implemented; must be 0
+ * @param md       receives the metadata of the image
  */
 void* CMMCore::popNextImageMD(unsigned channel, unsigned slice, Metadata& md) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3436,6 +3529,8 @@ void* CMMCore::popNextImageMD(unsigned channel, unsigned slice, Metadata& md) MM
 
 /**
  * Gets and removes the next image (and metadata) from the circular buffer
+ *
+ * @param md  receives the metadata of the image
  */
 void* CMMCore::popNextImageMD(Metadata& md) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3456,9 +3551,10 @@ void CMMCore::clearCircularBuffer() MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Reserve memory for the circular buffer.
+ *
+ * @param sizeMB  the size of the circular buffer, in megabytes
  */
-void CMMCore::setCircularBufferMemoryFootprint(unsigned sizeMB ///< n megabytes
-                                               ) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setCircularBufferMemoryFootprint(unsigned sizeMB) MMCORE_LEGACY_THROW(CMMError)
 {
    LOG_DEBUG(coreLogger_) << "Will set circular buffer size to " <<
       sizeMB << " MB";
@@ -3517,7 +3613,7 @@ unsigned CMMCore::getCircularBufferMemoryFootprint()
 }
 
 /**
- * Returns number ofimages available in the Circular Buffer
+ * Returns the number of images available in the circular buffer.
  */
 long CMMCore::getRemainingImageCount()
 {
@@ -3633,10 +3729,12 @@ std::string CMMCore::getAutoFocusDevice()
 
 /**
  * Sets the current auto-focus device.
+ *
+ * @param focusLabel  the autofocus device label, or an empty string for none
  */
-void CMMCore::setAutoFocusDevice(const char* autofocusLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setAutoFocusDevice(const char* focusLabel) MMCORE_LEGACY_THROW(CMMError)
 {
-   properties_->Set(MM::g_Keyword_CoreAutoFocus, autofocusLabel ? autofocusLabel : "");
+   properties_->Set(MM::g_Keyword_CoreAutoFocus, focusLabel ? focusLabel : "");
    std::string actual = getAutoFocusDevice();
    stateCache_->addSetting(PropertySetting(MM::g_Keyword_CoreDevice, MM::g_Keyword_CoreAutoFocus, actual.c_str()));
 }
@@ -3686,6 +3784,8 @@ std::string CMMCore::getGalvoDevice()
 
 /**
  * Sets the current image processor device.
+ *
+ * @param procLabel  the image processor device label, or an empty string for none
  */
 void CMMCore::setImageProcessorDevice(const char* procLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3695,7 +3795,9 @@ void CMMCore::setImageProcessorDevice(const char* procLabel) MMCORE_LEGACY_THROW
 }
 
 /**
- * Sets the current slm device.
+ * Sets the current SLM device.
+ *
+ * @param slmLabel  the SLM device label, or an empty string for none
  */
 void CMMCore::setSLMDevice(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3707,6 +3809,8 @@ void CMMCore::setSLMDevice(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Sets the current galvo device.
+ *
+ * @param galvoLabel  the galvo device label, or an empty string for none
  */
 void CMMCore::setGalvoDevice(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -3717,10 +3821,12 @@ void CMMCore::setGalvoDevice(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMErro
 
 /**
  * Specifies the group determining the channel selection.
+ *
+ * @param channelGroup  the configuration group name, or an empty string for none
  */
-void CMMCore::setChannelGroup(const char* chGroup) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setChannelGroup(const char* channelGroup) MMCORE_LEGACY_THROW(CMMError)
 {
-   std::string group = chGroup ? chGroup : "";
+   std::string group = channelGroup ? channelGroup : "";
    properties_->Set(MM::g_Keyword_CoreChannelGroup, group);
    std::string actual = channelGroup_;
    stateCache_->addSetting(PropertySetting(MM::g_Keyword_CoreDevice, MM::g_Keyword_CoreChannelGroup, actual.c_str()));
@@ -3758,10 +3864,12 @@ void CMMCore::setFocusDevice(const char* focusLabel) MMCORE_LEGACY_THROW(CMMErro
 
 /**
  * Sets the current XY device.
+ *
+ * @param xyStageLabel  the XY stage device label, or an empty string for none
  */
-void CMMCore::setXYStageDevice(const char* xyDeviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setXYStageDevice(const char* xyStageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
-   properties_->Set(MM::g_Keyword_CoreXYStage, xyDeviceLabel ? xyDeviceLabel : "");
+   properties_->Set(MM::g_Keyword_CoreXYStage, xyStageLabel ? xyStageLabel : "");
    std::string actual = getXYStageDevice();
    stateCache_->addSetting(PropertySetting(MM::g_Keyword_CoreDevice, MM::g_Keyword_CoreXYStage, actual.c_str()));
 }
@@ -3883,20 +3991,20 @@ std::string CMMCore::getProperty(const char* label, const char* propName) MMCORE
  * Returns the cached property value for the specified device.
 
  * @return the property value
- * @param label       the device label
+ * @param deviceLabel the device label
  * @param propName    the property name
  */
-std::string CMMCore::getPropertyFromCache(const char* label, const char* propName) const MMCORE_LEGACY_THROW(CMMError)
+std::string CMMCore::getPropertyFromCache(const char* deviceLabel, const char* propName) const MMCORE_LEGACY_THROW(CMMError)
 {
-   if (IsCoreDeviceLabel(label))
+   if (IsCoreDeviceLabel(deviceLabel))
       return properties_->Get(propName);
-   CheckDeviceLabel(label);
+   CheckDeviceLabel(deviceLabel);
    CheckPropertyName(propName);
 
-   auto s = stateCache_->getSetting(label, propName);
+   auto s = stateCache_->getSetting(deviceLabel, propName);
    if (!s)
       throw CMMError("Property " + ToQuotedString(propName) + " of device " +
-            ToQuotedString(label) + " not found in cache",
+            ToQuotedString(deviceLabel) + " not found in cache",
             MMERR_PropertyNotInCache);
    return s->getPropertyValue();
 }
@@ -3995,6 +4103,9 @@ void CMMCore::setProperty(const char* label, const char* propName,
 /**
  * Checks if device has a property with a specified name.
  * The exception will be thrown in case device label is not defined.
+ *
+ * @param label     the device label
+ * @param propName  the property name
  */
 bool CMMCore::hasProperty(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4045,6 +4156,9 @@ bool CMMCore::isPropertyPreInit(const char* label, const char* propName) MMCORE_
 
 /**
  * Returns the property lower limit value, if the property has limits - 0 otherwise.
+ *
+ * @param label     the device label
+ * @param propName  the property name
  */
 double CMMCore::getPropertyLowerLimit(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4059,6 +4173,9 @@ double CMMCore::getPropertyLowerLimit(const char* label, const char* propName) M
 
 /**
  * Returns the property upper limit value, if the property has limits - 0 otherwise.
+ *
+ * @param label     the device label
+ * @param propName  the property name
  */
 double CMMCore::getPropertyUpperLimit(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4073,8 +4190,8 @@ double CMMCore::getPropertyUpperLimit(const char* label, const char* propName) M
 
 /**
  * Queries device if the specific property has limits.
- * @param label      the device name
- * @param propName   the property label
+ * @param label      the device label
+ * @param propName   the property name
  */
 bool CMMCore::hasPropertyLimits(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4089,8 +4206,8 @@ bool CMMCore::hasPropertyLimits(const char* label, const char* propName) MMCORE_
 
 /**
  * Queries device if the specified property can be used in a sequence
- * @param label      the device name
- * @param propName   the property label
+ * @param label      the device label
+ * @param propName   the property name
  */
 bool CMMCore::isPropertySequenceable(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4106,8 +4223,8 @@ bool CMMCore::isPropertySequenceable(const char* label, const char* propName) MM
 
 /**
  * Queries device property for the maximum number of events that can be put in a sequence
- * @param label      the device name
- * @param propName   the property label
+ * @param label      the device label
+ * @param propName   the property name
  */
 long CMMCore::getPropertySequenceMaxLength(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4122,10 +4239,10 @@ long CMMCore::getPropertySequenceMaxLength(const char* label, const char* propNa
 
 
 /**
- * Starts an ongoing sequence of triggered events in a property of a device
+ * Starts an ongoing sequence of triggered events in a property of a device.
  * This should only be called for device-properties that are sequenceable
- * @param label      the device name
- * @param propName   the property label
+ * @param label      the device label
+ * @param propName   the property name
  */
 void CMMCore::startPropertySequence(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4140,7 +4257,7 @@ void CMMCore::startPropertySequence(const char* label, const char* propName) MMC
 }
 
 /**
- * Stops an ongoing sequence of triggered events in a property of a device
+ * Stops an ongoing sequence of triggered events in a property of a device.
  * This should only be called for device-properties that are sequenceable
  * @param label     the device label
  * @param propName  the property name
@@ -4158,10 +4275,10 @@ void CMMCore::stopPropertySequence(const char* label, const char* propName) MMCO
 }
 
 /**
- * Transfer a sequence of events/states/whatever to the device
+ * Transfer a sequence of events/states/whatever to the device.
  * This should only be called for device-properties that are sequenceable
- * @param label           the device name
- * @param propName        the property label
+ * @param label           the device label
+ * @param propName        the property name
  * @param eventSequence   the sequence of events/states that the device will execute in response to external triggers
  */
 void CMMCore::loadPropertySequence(const char* label, const char* propName, std::vector<std::string> eventSequence) MMCORE_LEGACY_THROW(CMMError)
@@ -4188,6 +4305,9 @@ void CMMCore::loadPropertySequence(const char* label, const char* propName, std:
 
 /**
  * Returns the intrinsic property type.
+ *
+ * @param label     the device label
+ * @param propName  the property name
  */
 MM::PropertyType CMMCore::getPropertyType(const char* label, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4339,7 +4459,9 @@ unsigned CMMCore::getNumberOfCameraChannels()
 }
 
 /**
- * Returns the name of the requested channel as known by the default camera
+ * Returns the name of the requested channel as known by the default camera.
+ *
+ * @param channelNr  the channel index
  */
 std::string CMMCore::getCameraChannelName(unsigned int channelNr)
 {
@@ -4361,9 +4483,9 @@ std::string CMMCore::getCameraChannelName(unsigned int channelNr)
 
 /**
  * Sets the exposure setting of the current camera in milliseconds.
- * @param dExp   the exposure in milliseconds
+ * @param exp    the exposure in milliseconds
  */
-void CMMCore::setExposure(double dExp) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setExposure(double exp) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> camera = currentCameraDevice_.lock();
    if (!camera)
@@ -4377,34 +4499,34 @@ void CMMCore::setExposure(double dExp) MMCORE_LEGACY_THROW(CMMError)
          mmi::DeviceModuleLockGuard guard(camera);
          cameraName = camera->GetLabel();
       }
-      setExposure(cameraName.c_str(), dExp);
+      setExposure(cameraName.c_str(), exp);
    }
 }
 
 /**
  * Sets the exposure setting of the specified camera in milliseconds.
- * @param label  the camera device label
- * @param dExp   the exposure in milliseconds
+ * @param cameraLabel  the camera device label
+ * @param dExp         the exposure in milliseconds
  */
-void CMMCore::setExposure(const char* label, double dExp) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setExposure(const char* cameraLabel, double dExp) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCamera =
-      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(label);
+      deviceManager_->GetDeviceOfType<mmi::CameraInstance>(cameraLabel);
 
    {
       mmi::DeviceModuleLockGuard guard(pCamera);
-      LOG_DEBUG(coreLogger_) << "Will set camera " << label <<
+      LOG_DEBUG(coreLogger_) << "Will set camera " << cameraLabel <<
          " exposure to " << std::fixed << std::setprecision(3) <<
          dExp << " ms";
 
       pCamera->SetExposure(dExp);
       if (pCamera->HasProperty(MM::g_Keyword_Exposure))
       {
-         stateCache_->addSetting(PropertySetting(label, MM::g_Keyword_Exposure, CDeviceUtils::ConvertToString(dExp)));
+         stateCache_->addSetting(PropertySetting(cameraLabel, MM::g_Keyword_Exposure, CDeviceUtils::ConvertToString(dExp)));
       }
    }
 
-   LOG_DEBUG(coreLogger_) << "Did set camera " << label <<
+   LOG_DEBUG(coreLogger_) << "Did set camera " << cameraLabel <<
       " exposure to " << std::fixed << std::setprecision(3) <<
       dExp << " ms";
 }
@@ -4540,6 +4662,15 @@ long CMMCore::getBinning(const char* label) MMCORE_LEGACY_THROW(CMMError)
    return binning;
 }
 
+/**
+ * Returns the binning values supported by the current camera.
+ *
+ * Values are read from the camera's Binning property; a value such as "2x2"
+ * is returned as 2.
+ *
+ * @throws CMMError if there is no current camera, or it has no Binning
+ *                  property
+ */
 std::vector<long> CMMCore::getAllowedBinningValues() MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> camera = currentCameraDevice_.lock();
@@ -4558,6 +4689,15 @@ std::vector<long> CMMCore::getAllowedBinningValues() MMCORE_LEGACY_THROW(CMMErro
    }
 }
 
+/**
+ * Returns the binning values supported by the given camera.
+ *
+ * Values are read from the camera's Binning property; a value such as "2x2"
+ * is returned as 2.
+ *
+ * @param label  the camera device label
+ * @throws CMMError if the camera has no Binning property
+ */
 std::vector<long> CMMCore::getAllowedBinningValues(const char* label) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::CameraInstance> pCamera =
@@ -4728,10 +4868,10 @@ void CMMCore::setBinning(const char* label, long binning) MMCORE_LEGACY_THROW(CM
  * The coordinates are in units of binned pixels. That is, conceptually,
  * binning is applied before the ROI.
  *
- * @param x      coordinate of the top left corner
- * @param y      coordinate of the top left corner
+ * @param x      x coordinate of the top left corner
+ * @param y      y coordinate of the top left corner
  * @param xSize  number of horizontal pixels
- * @param ySize  number of horizontal pixels
+ * @param ySize  number of vertical pixels
  */
 void CMMCore::setROI(int x, int y, int xSize, int ySize) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -4808,10 +4948,10 @@ void CMMCore::getROI(int& x, int& y, int& xSize, int& ySize) MMCORE_LEGACY_THROW
 * binning is applied before the ROI.
 *
 * @param label  camera label
-* @param x      coordinate of the top left corner
-* @param y      coordinate of the top left corner
+* @param x      x coordinate of the top left corner
+* @param y      y coordinate of the top left corner
 * @param xSize  number of horizontal pixels
-* @param ySize  number of horizontal pixels
+* @param ySize  number of vertical pixels
 */
 void CMMCore::setROI(const char* label, int x, int y, int xSize, int ySize) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5013,31 +5153,31 @@ void CMMCore::getMultiROI(std::vector<unsigned>& xs, std::vector<unsigned>& ys,
  * Sets the state (position) on the specific device. The command will fail if
  * the device does not support states.
  *
- * @param deviceLabel  the device label
- * @param state        the new state
+ * @param stateDeviceLabel  the device label
+ * @param state             the new state
  */
-void CMMCore::setState(const char* deviceLabel, long state) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setState(const char* stateDeviceLabel, long state) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
    mmi::DeviceModuleLockGuard guard(pStateDev);
 
-   LOG_DEBUG(coreLogger_) << "Will set " << deviceLabel << " to state " << state;
+   LOG_DEBUG(coreLogger_) << "Will set " << stateDeviceLabel << " to state " << state;
    int nRet = pStateDev->SetPosition(state);
    if (nRet != DEVICE_OK)
       throw CMMError(getDeviceErrorText(nRet, pStateDev));
 
    if (pStateDev->HasProperty(MM::g_Keyword_State))
    {
-      stateCache_->addSetting(PropertySetting(deviceLabel, MM::g_Keyword_State, CDeviceUtils::ConvertToString(state)));
+      stateCache_->addSetting(PropertySetting(stateDeviceLabel, MM::g_Keyword_State, CDeviceUtils::ConvertToString(state)));
    }
    if (pStateDev->HasProperty(MM::g_Keyword_Label))
    {
       std::string posLbl = pStateDev->GetPositionLabel(state);
-      stateCache_->addSetting(PropertySetting(deviceLabel, MM::g_Keyword_Label, posLbl.c_str()));
+      stateCache_->addSetting(PropertySetting(stateDeviceLabel, MM::g_Keyword_Label, posLbl.c_str()));
    }
 
-   LOG_DEBUG(coreLogger_) << "Did set " << deviceLabel << " to state " << state;
+   LOG_DEBUG(coreLogger_) << "Did set " << stateDeviceLabel << " to state " << state;
 }
 
 /**
@@ -5045,12 +5185,12 @@ void CMMCore::setState(const char* deviceLabel, long state) MMCORE_LEGACY_THROW(
  * the device does not support states.
  *
  * @return                the current state
- * @param deviceLabel     the device label
+ * @param stateDeviceLabel the device label
  */
-long CMMCore::getState(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+long CMMCore::getState(const char* stateDeviceLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
    mmi::DeviceModuleLockGuard guard(pStateDev);
 
    long state;
@@ -5065,14 +5205,16 @@ long CMMCore::getState(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
  * Returns the total number of available positions (states).
  *
  * For legacy reasons, an exception is not thrown on error.
- * Instead, -1 is returned if deviceLabel is not a valid state device.
+ * Instead, -1 is returned if stateDeviceLabel is not a valid state device.
+ *
+ * @param stateDeviceLabel  the state device label
  */
-long CMMCore::getNumberOfStates(const char* deviceLabel)
+long CMMCore::getNumberOfStates(const char* stateDeviceLabel)
 {
    try
    {
       std::shared_ptr<mmi::StateInstance> pStateDev =
-         deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+         deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
       mmi::DeviceModuleLockGuard guard(pStateDev);
       return pStateDev->GetNumberOfPositions();
    }
@@ -5085,30 +5227,30 @@ long CMMCore::getNumberOfStates(const char* deviceLabel)
 /**
  * Sets device state using the previously assigned label (string).
  *
- * @param deviceLabel     the device label
- * @param stateLabel      the state label
+ * @param stateDeviceLabel  the device label
+ * @param stateLabel        the state label
  */
-void CMMCore::setStateLabel(const char* deviceLabel, const char* stateLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setStateLabel(const char* stateDeviceLabel, const char* stateLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
    CheckStateLabel(stateLabel);
 
    mmi::DeviceModuleLockGuard guard(pStateDev);
-   LOG_DEBUG(coreLogger_) << "Will set " << deviceLabel << " to label " << stateLabel;
+   LOG_DEBUG(coreLogger_) << "Will set " << stateDeviceLabel << " to label " << stateLabel;
    int nRet = pStateDev->SetPosition(stateLabel);
    if (nRet != DEVICE_OK)
       throw CMMError(getDeviceErrorText(nRet, pStateDev));
-   LOG_DEBUG(coreLogger_) << "Did set " << deviceLabel << " to label " << stateLabel;
+   LOG_DEBUG(coreLogger_) << "Did set " << stateDeviceLabel << " to label " << stateLabel;
 
    if (pStateDev->HasProperty(MM::g_Keyword_Label))
    {
-      stateCache_->addSetting(PropertySetting(deviceLabel, MM::g_Keyword_Label, stateLabel));
+      stateCache_->addSetting(PropertySetting(stateDeviceLabel, MM::g_Keyword_Label, stateLabel));
    }
    if (pStateDev->HasProperty(MM::g_Keyword_State))
    {
-      long state = getStateFromLabel(deviceLabel, stateLabel);
-      stateCache_->addSetting(PropertySetting(deviceLabel, MM::g_Keyword_State,
+      long state = getStateFromLabel(stateDeviceLabel, stateLabel);
+      stateCache_->addSetting(PropertySetting(stateDeviceLabel, MM::g_Keyword_State,
                CDeviceUtils::ConvertToString(state)));
    }
 }
@@ -5117,29 +5259,29 @@ void CMMCore::setStateLabel(const char* deviceLabel, const char* stateLabel) MMC
  * Returns the current state as the label (string).
  *
  * @return   the current state's label
- * @param deviceLabel     the device label
+ * @param stateDeviceLabel the device label
  */
-std::string CMMCore::getStateLabel(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+std::string CMMCore::getStateLabel(const char* stateDeviceLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
 
    mmi::DeviceModuleLockGuard guard(pStateDev);
    return pStateDev->GetPositionLabel();
 }
 
 /**
- * Defines a label for the specific state/
+ * Defines a label for the specific state.
  *
- * @param deviceLabel    the device label
- * @param state          the state to be labeled
- * @param label          the label for the specified state
+ * @param stateDeviceLabel  the device label
+ * @param state             the state to be labeled
+ * @param stateLabel        the label for the specified state
  */
-void CMMCore::defineStateLabel(const char* deviceLabel, long state, const char* label) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::defineStateLabel(const char* stateDeviceLabel, long state, const char* stateLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
-   CheckStateLabel(label);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
+   CheckStateLabel(stateLabel);
 
    mmi::DeviceModuleLockGuard guard(pStateDev);
    // Remember old label so that we can update configurations that use it
@@ -5154,11 +5296,11 @@ void CMMCore::defineStateLabel(const char* deviceLabel, long state, const char* 
    }
 
    // Set new label
-   int nRet = pStateDev->SetPositionLabel(state, label);
+   int nRet = pStateDev->SetPositionLabel(state, stateLabel);
    if (nRet != DEVICE_OK)
       throw CMMError(getDeviceErrorText(nRet, pStateDev));
 
-   if (label != oldLabel)
+   if (stateLabel != oldLabel)
    {
       // Fix existing configurations that use the old label
       std::vector<std::string> configGroups = getAvailableConfigGroups();
@@ -5170,13 +5312,13 @@ void CMMCore::defineStateLabel(const char* deviceLabel, long state, const char* 
          while (itcf != configs.end())
          {
             Configuration conf = getConfigData((*itcfg).c_str(), (*itcf).c_str());
-            if (!oldLabel.empty() && conf.isPropertyIncluded(deviceLabel, MM::g_Keyword_Label))
+            if (!oldLabel.empty() && conf.isPropertyIncluded(stateDeviceLabel, MM::g_Keyword_Label))
             {
-               PropertySetting setting(deviceLabel, MM::g_Keyword_Label, oldLabel.c_str());
+               PropertySetting setting(stateDeviceLabel, MM::g_Keyword_Label, oldLabel.c_str());
                if (conf.isSettingIncluded(setting))
                {
-                  deleteConfig((*itcfg).c_str(), (*itcf).c_str(), deviceLabel, MM::g_Keyword_Label);
-                  defineConfig((*itcfg).c_str(), (*itcf).c_str(), deviceLabel, MM::g_Keyword_Label, label);
+                  deleteConfig((*itcfg).c_str(), (*itcf).c_str(), stateDeviceLabel, MM::g_Keyword_Label);
+                  defineConfig((*itcfg).c_str(), (*itcf).c_str(), stateDeviceLabel, MM::g_Keyword_Label, stateLabel);
                }
             }
             itcf++;
@@ -5186,20 +5328,20 @@ void CMMCore::defineStateLabel(const char* deviceLabel, long state, const char* 
       }
    }
 
-   LOG_DEBUG(coreLogger_) << "Defined label " << label <<
-      " for device " << deviceLabel << " state " << state;
+   LOG_DEBUG(coreLogger_) << "Defined label " << stateLabel <<
+      " for device " << stateDeviceLabel << " state " << state;
 }
 
 /**
  * Return labels for all states
  *
  * @return  an array of state labels
- * @param deviceLabel       the device label
+ * @param stateDeviceLabel  the device label
  */
-std::vector<std::string> CMMCore::getStateLabels(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+std::vector<std::string> CMMCore::getStateLabels(const char* stateDeviceLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
 
    mmi::DeviceModuleLockGuard guard(pStateDev);
    std::vector<std::string> stateLabels;
@@ -5214,13 +5356,13 @@ std::vector<std::string> CMMCore::getStateLabels(const char* deviceLabel) MMCORE
  * Obtain the state for a given label.
  *
  * @return the state (an integer)
- * @param deviceLabel     the device label
- * @param stateLabel      the label for which the state is being queried
+ * @param stateDeviceLabel  the device label
+ * @param stateLabel        the label for which the state is being queried
  */
-long CMMCore::getStateFromLabel(const char* deviceLabel, const char* stateLabel) MMCORE_LEGACY_THROW(CMMError)
+long CMMCore::getStateFromLabel(const char* stateDeviceLabel, const char* stateLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::StateInstance> pStateDev =
-      deviceManager_->GetDeviceOfType<mmi::StateInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::StateInstance>(stateDeviceLabel);
    CheckStateLabel(stateLabel);
 
    mmi::DeviceModuleLockGuard guard(pStateDev);
@@ -5234,6 +5376,8 @@ long CMMCore::getStateFromLabel(const char* deviceLabel, const char* stateLabel)
 
 /**
  * Creates an empty configuration group.
+ *
+ * @param groupName  the name of the new configuration group
  */
 void CMMCore::defineConfigGroup(const char* groupName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5248,6 +5392,8 @@ void CMMCore::defineConfigGroup(const char* groupName) MMCORE_LEGACY_THROW(CMMEr
 
 /**
  * Deletes an entire configuration group.
+ *
+ * @param groupName  the configuration group name
  */
 void CMMCore::deleteConfigGroup(const char* groupName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5265,6 +5411,9 @@ void CMMCore::deleteConfigGroup(const char* groupName) MMCORE_LEGACY_THROW(CMMEr
 
 /**
  * Renames a configuration group.
+ *
+ * @param oldGroupName  the current configuration group name
+ * @param newGroupName  the new name
  */
 void CMMCore::renameConfigGroup(const char* oldGroupName, const char* newGroupName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5339,7 +5488,7 @@ void CMMCore::defineConfig(const char* groupName, const char* configName, const 
  * property settings. The new setting will override previously defined ones if it
  * refers to the same property name.
  *
- * @param resolutionID identifier for one unique property setting
+ * @param resolutionID the pixel size configuration (preset) name
  * @param deviceLabel device label
  * @param propName property name
  * @param value property value
@@ -5360,8 +5509,9 @@ void CMMCore::definePixelSizeConfig(const char* resolutionID, const char* device
 
 /**
  * Defines an empty pixel size entry.
+ *
+ * @param resolutionID  the name of the new pixel size configuration (preset)
 */
-
 void CMMCore::definePixelSizeConfig(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
 {
    CheckConfigPresetName(resolutionID);
@@ -5375,6 +5525,7 @@ void CMMCore::definePixelSizeConfig(const char* resolutionID) MMCORE_LEGACY_THRO
 /**
  * Checks if the Pixel Size Resolution already exists
  *
+ * @param resolutionID  the pixel size configuration (preset) name
  * @return true if the configuration is already defined
  */
 bool CMMCore::isPixelSizeConfigDefined(const char* resolutionID) const MMCORE_LEGACY_THROW(CMMError)
@@ -5385,7 +5536,11 @@ bool CMMCore::isPixelSizeConfigDefined(const char* resolutionID) const MMCORE_LE
 }
 
 /**
- * Sets pixel size in microns for the specified resolution sensing configuration preset.
+ * Sets the pixel size in microns for the specified pixel size configuration.
+ *
+ * @param resolutionID  the pixel size configuration (preset) name
+ * @param pixSize       the pixel size in microns, at binning 1 and with no
+ *                      magnification (see getMagnificationFactor())
  */
 void CMMCore::setPixelSizeUm(const char* resolutionID, double pixSize)  MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5403,13 +5558,17 @@ void CMMCore::setPixelSizeUm(const char* resolutionID, double pixSize)  MMCORE_L
 }
 
 /**
- * Sets the raw affine transform for the specific pixel size configuration
+ * Sets the raw affine transform for the specific pixel size configuration.
  * The affine transform consists of the first two rows of a 3x3 matrix,
- * the third row is alsways assumed to be 0.0 0.0 1.0.
+ * the third row is always assumed to be 0.0 0.0 1.0.
  * The transform should be valid for binning 1 and no magnification device
- * (as given by the getMagnification() function).
- * Order: row[0]col[0] row[0]c[1] row[0]c[2] row[1]c[0] row[1]c[1] row[1]c[2]
- * The given vector has to have 6 doubles, or bad stuff will happen
+ * (as given by the getMagnificationFactor() function).
+ * Order: row[0]col[0] row[0]col[1] row[0]col[2] row[1]col[0] row[1]col[1]
+ * row[1]col[2].
+ *
+ * @param resolutionID  the pixel size configuration (preset) name
+ * @param affine        the 6 values of the affine transform
+ * @throws CMMError if affine does not have exactly 6 values
  */
 void CMMCore::setPixelSizeAffine(const char* resolutionID, std::vector<double> affine)  MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5443,10 +5602,10 @@ void CMMCore::setPixelSizeAffine(const char* resolutionID, std::vector<double> a
  * to the pixel size configuration).  
  * See: https://github.com/micro-manager/micro-manager/issues/1984
  *
- * @param resolutionID   The pixel size configuration group name
- * @param dxdz       Angle of the Z-stage axis with the camera axis (dimensionless)
+ * @param resolutionID   The pixel size configuration (preset) name
+ * @param dXdZ       Angle of the Z-stage axis with the camera axis (dimensionless)
  */
-void CMMCore::setPixelSizedxdz(const char* resolutionID, double dxdz)  MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPixelSizedxdz(const char* resolutionID, double dXdZ)  MMCORE_LEGACY_THROW(CMMError)
 {
    CheckConfigPresetName(resolutionID);
 
@@ -5454,11 +5613,11 @@ void CMMCore::setPixelSizedxdz(const char* resolutionID, double dxdz)  MMCORE_LE
    if (psc == 0)
       throw CMMError(ToQuotedString(resolutionID) + ": " + getCoreErrorText(MMERR_NoConfigGroup),
             MMERR_NoConfigGroup);
-   psc->setdxdz(dxdz);
+   psc->setdxdz(dXdZ);
 
    LOG_DEBUG(coreLogger_) << "Pixel size config: "
       "preset " << resolutionID << ": set dxdz to " <<
-      std::fixed << std::setprecision(5) << dxdz;
+      std::fixed << std::setprecision(5) << dXdZ;
 }
 
 /**
@@ -5470,10 +5629,10 @@ void CMMCore::setPixelSizedxdz(const char* resolutionID, double dxdz)  MMCORE_LE
  * to the pixel size configuration).  
  * See: https://github.com/micro-manager/micro-manager/issues/1984
  *
- * @param resolutionID   The pixel size configuration group name
- * @param dydz       Angle of the Z-stage axis with the camera axis (dimensionless)
+ * @param resolutionID   The pixel size configuration (preset) name
+ * @param dYdZ       Angle of the Z-stage axis with the camera axis (dimensionless)
  */
-void CMMCore::setPixelSizedydz(const char* resolutionID, double dydz)  MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPixelSizedydz(const char* resolutionID, double dYdZ)  MMCORE_LEGACY_THROW(CMMError)
 {
    CheckConfigPresetName(resolutionID);
 
@@ -5481,19 +5640,19 @@ void CMMCore::setPixelSizedydz(const char* resolutionID, double dydz)  MMCORE_LE
    if (psc == 0)
       throw CMMError(ToQuotedString(resolutionID) + ": " + getCoreErrorText(MMERR_NoConfigGroup),
             MMERR_NoConfigGroup);
-   psc->setdydz(dydz);
+   psc->setdydz(dYdZ);
 
    LOG_DEBUG(coreLogger_) << "Pixel size config: "
       "preset " << resolutionID << ": set dydz to " <<
-      std::fixed << std::setprecision(5) << dydz;
+      std::fixed << std::setprecision(5) << dYdZ;
 }
 
 /**
- * Sets the opimal Z stepSize (in microns).
+ * Sets the optimal Z step size (in microns).
  * There is no magic here, this number is provided by the person configuring the
  * microscope, to be used by the person using the microscope.
  *
- * @param resolutionID   The pixel size configuration group name
+ * @param resolutionID   The pixel size configuration (preset) name
  * @param optimalZ       Optimal z step in microns
  */
 void CMMCore::setPixelSizeOptimalZUm(const char* resolutionID, double optimalZ)  MMCORE_LEGACY_THROW(CMMError)
@@ -5515,7 +5674,7 @@ void CMMCore::setPixelSizeOptimalZUm(const char* resolutionID, double optimalZ) 
  * Applies a Pixel Size Configuration. The command will fail if the
  * configuration was not previously defined.
  *
- * @param resolutionID   the pixel size configuration group name
+ * @param resolutionID   the pixel size configuration (preset) name
  */
 void CMMCore::setPixelSizeConfig(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5581,6 +5740,9 @@ void CMMCore::setConfig(const char* groupName, const char* configName) MMCORE_LE
  * Renames a configuration within a specified group. The command will fail if the
  * configuration was not previously defined.
  *
+ * @param groupName      the configuration group name
+ * @param oldConfigName  the current configuration (preset) name
+ * @param newConfigName  the new name
  */
 void CMMCore::renameConfig(const char* groupName, const char* oldConfigName, const char* newConfigName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5603,6 +5765,8 @@ void CMMCore::renameConfig(const char* groupName, const char* oldConfigName, con
  * Deletes a configuration from a group. The command will fail if the
  * configuration was not previously defined.
  *
+ * @param groupName   the configuration group name
+ * @param configName  the configuration (preset) name
  */
 void CMMCore::deleteConfig(const char* groupName, const char* configName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5626,6 +5790,10 @@ void CMMCore::deleteConfig(const char* groupName, const char* configName) MMCORE
  * Deletes a property from a configuration in the specified group. The command will fail if the
  * configuration was not previously defined.
  *
+ * @param groupName    the configuration group name
+ * @param configName   the configuration (preset) name
+ * @param deviceLabel  the device label of the setting to delete
+ * @param propName     the property name of the setting to delete
  */
 void CMMCore::deleteConfig(const char* groupName, const char* configName, const char* deviceLabel, const char* propName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5654,21 +5822,22 @@ void CMMCore::deleteConfig(const char* groupName, const char* configName, const 
 
 
 /**
- * Returns all defined configuration names in a given group
+ * Returns all defined configuration names in a given group.
  *
  * For legacy reasons, an exception is not thrown if there is an error.
- * Instead, an empty vector is returned if group is not a valid config group.
+ * Instead, an empty vector is returned if configGroup is not a valid config group.
  *
+ * @param configGroup  the configuration group name
  * @return an array of configuration names
  */
-std::vector<std::string> CMMCore::getAvailableConfigs(const char* group) const
+std::vector<std::string> CMMCore::getAvailableConfigs(const char* configGroup) const
 {
    std::vector<std::string> ret;
    try
    {
-      CheckConfigGroupName(group);
+      CheckConfigGroupName(configGroup);
 
-      ret = configGroups_->GetAvailableConfigs(group);
+      ret = configGroups_->GetAvailableConfigs(configGroup);
    }
    catch (const CMMError&)
    {
@@ -5701,6 +5870,7 @@ std::vector<std::string> CMMCore::getAvailablePixelSizeConfigs() const
  * Also, in general it is possible that the system state fits multiple configurations.
  * This method will return only the first matching configuration, if any.
  *
+ * @param groupName  the configuration group name
  * @return The current configuration preset's name
  */
 std::string CMMCore::getCurrentConfig(const char* groupName) MMCORE_LEGACY_THROW(CMMError)
@@ -5731,6 +5901,7 @@ std::string CMMCore::getCurrentConfig(const char* groupName) MMCORE_LEGACY_THROW
  * Also, in general it is possible that the system state fits multiple configurations.
  * This method will return only the first matching configuration, if any.
  *
+ * @param groupName  the configuration group name
  * @return The cache's current configuration preset name
  */
 std::string CMMCore::getCurrentConfigFromCache(const char* groupName) MMCORE_LEGACY_THROW(CMMError)
@@ -5757,21 +5928,23 @@ std::string CMMCore::getCurrentConfigFromCache(const char* groupName) MMCORE_LEG
 /**
  * Returns the configuration object for a given group and name.
  *
+ * @param configGroup  the configuration group name
+ * @param configName   the configuration (preset) name
  * @return The configuration object
  */
-Configuration CMMCore::getConfigData(const char* groupName, const char* configName) MMCORE_LEGACY_THROW(CMMError)
+Configuration CMMCore::getConfigData(const char* configGroup, const char* configName) MMCORE_LEGACY_THROW(CMMError)
 {
-   CheckConfigGroupName(groupName);
+   CheckConfigGroupName(configGroup);
    CheckConfigPresetName(configName);
 
-   Configuration* pCfg = configGroups_->Find(groupName, configName);
+   Configuration* pCfg = configGroups_->Find(configGroup, configName);
    if (!pCfg)
    {
       // not found
       std::ostringstream os;
-      os << groupName << "/" << configName;
+      os << configGroup << "/" << configName;
       logError(os.str().c_str(), getCoreErrorText(MMERR_NoConfiguration).c_str());
-      throw CMMError("Configuration group " + ToQuotedString(groupName) +
+      throw CMMError("Configuration group " + ToQuotedString(configGroup) +
             " or its preset " + ToQuotedString(configName) +
             " does not exist",
             MMERR_NoConfiguration);
@@ -5780,7 +5953,8 @@ Configuration CMMCore::getConfigData(const char* groupName, const char* configNa
 }
 
 /**
- * Returns the configuration object for a give pixel size preset.
+ * Returns the configuration object for a given pixel size preset.
+ * @param configName  the pixel size configuration (preset) name
  * @return The configuration object
  */
 Configuration CMMCore::getPixelSizeConfigData(const char* configName) MMCORE_LEGACY_THROW(CMMError)
@@ -5805,6 +5979,8 @@ Configuration CMMCore::getPixelSizeConfigData(const char* configName) MMCORE_LEG
  * Renames a pixel size configuration. The command will fail if the
  * configuration was not previously defined.
  *
+ * @param oldConfigName  the current pixel size configuration (preset) name
+ * @param newConfigName  the new name
  */
 void CMMCore::renamePixelSizeConfig(const char* oldConfigName, const char* newConfigName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5826,6 +6002,7 @@ void CMMCore::renamePixelSizeConfig(const char* oldConfigName, const char* newCo
  * Deletes a pixel size configuration. The command will fail if the
  * configuration was not previously defined.
  *
+ * @param configName  the pixel size configuration (preset) name
  */
 void CMMCore::deletePixelSizeConfig(const char* configName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5843,7 +6020,10 @@ void CMMCore::deletePixelSizeConfig(const char* configName) MMCORE_LEGACY_THROW(
 }
 
 /**
- * Get the current pixel configuration name
+ * Get the current pixel configuration name.
+ *
+ * Returns an empty string if no pixel size configuration matches the
+ * current state.
  **/
 std::string CMMCore::getCurrentPixelSizeConfig() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5851,7 +6031,12 @@ std::string CMMCore::getCurrentPixelSizeConfig() MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Get the current pixel configuration name
+ * Get the current pixel configuration name.
+ *
+ * Returns an empty string if no pixel size configuration matches the
+ * current state.
+ *
+ * @param cached  use the system state cache instead of querying the devices
  **/
 std::string CMMCore::getCurrentPixelSizeConfig(bool cached) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5873,25 +6058,28 @@ std::string CMMCore::getCurrentPixelSizeConfig(bool cached) MMCORE_LEGACY_THROW(
          const auto propName = cs.getPropertyName();
          if (!curState.isPropertyIncluded(deviceLabel.c_str(), propName.c_str()))
          {
-            try
+            std::string value;
+            if (!cached)
             {
-               std::string value;
-               if (!cached)
+               try
                {
                   value = getProperty(deviceLabel.c_str(), propName.c_str());
                }
-               else
+               catch (CMMError& err)
                {
-                  value = stateCache_->getSetting(deviceLabel.c_str(), propName.c_str())->getPropertyValue();
+                  logError(deviceLabel.c_str(), err.getMsg().c_str());
+                  continue;
                }
-               PropertySetting ss(deviceLabel.c_str(), propName.c_str(), value.c_str()); // state setting
-               curState.addSetting(ss);
             }
-            catch (CMMError& err)
+            else
             {
-               // just log error
-               logError(deviceLabel.c_str(), err.getMsg().c_str());
+               auto s = stateCache_->getSetting(deviceLabel.c_str(), propName.c_str());
+               if (!s)
+                  continue;
+               value = s->getPropertyValue();
             }
+            PropertySetting ss(deviceLabel.c_str(), propName.c_str(), value.c_str()); // state setting
+            curState.addSetting(ss);
          }
       }
    }
@@ -5927,6 +6115,8 @@ double CMMCore::getPixelSizeUm()
  * For legacy reasons, an exception is not thrown if there is an error.
  * Instead, 0.0 is returned if any property values cannot be read, or if no
  * pixel size preset matches the property values.
+ *
+ * @param cached  use the system state cache instead of querying the devices
  */
 double CMMCore::getPixelSizeUm(bool cached)
 {
@@ -5973,7 +6163,9 @@ double CMMCore::getPixelSizeUm(bool cached)
 }
 
 /**
- * Returns the pixel size in um for the requested pixel size group
+ * Returns the pixel size in um for the requested pixel size configuration.
+ *
+ * @param resolutionID  the pixel size configuration (preset) name
  */
 double CMMCore::getPixelSizeUmByID(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5987,8 +6179,11 @@ double CMMCore::getPixelSizeUmByID(const char* resolutionID) MMCORE_LEGACY_THROW
 }
 
 /**
- * Returns the current Affine Transform to related camera pixels with stage movement..
+ * Returns the current affine transform that relates camera pixels to stage
+ * movement.
  * This function returns the stored affine transform corrected for binning
+ * and known magnification devices. Returns all zeros if no pixel size
+ * configuration matches the current state.
  */
 std::vector<double> CMMCore::getPixelSizeAffine() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -5996,9 +6191,14 @@ std::vector<double> CMMCore::getPixelSizeAffine() MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Returns the current Affine Transform to related camera pixels with stage movement..
+ * Returns the current affine transform that relates camera pixels to stage
+ * movement.
  * This function returns the stored affine transform corrected for binning
- * and known magnification devices
+ * and known magnification devices. Returns all zeros if no pixel size
+ * configuration matches the current state.
+ *
+ * @param cached  use the system state cache to find the current pixel size
+ *                configuration when true, otherwise query the hardware
  */
 std::vector<double> CMMCore::getPixelSizeAffine(bool cached) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6034,10 +6234,12 @@ std::vector<double> CMMCore::getPixelSizeAffine(bool cached) MMCORE_LEGACY_THROW
 }
 
 /**
- * Returns the  Affine Transform to related camera pixels with stage movement
- * for the requested pixel size group
+ * Returns the affine transform that relates camera pixels to stage movement
+ * for the requested pixel size configuration.
  * The raw affine transform without correction for binning and magnification
  * will be returned.
+ *
+ * @param resolutionID  the pixel size configuration (preset) name
  */
 std::vector<double> CMMCore::getPixelSizeAffineByID(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6053,10 +6255,10 @@ std::vector<double> CMMCore::getPixelSizeAffineByID(const char* resolutionID) MM
 }
 
 /**
- * Returns the product of all Magnifiers in the system or 1.0 when none is found
- * This is used internally by getPixelSizeUm
+ * Returns the product of all Magnifiers in the system or 1.0 when none is found.
+ * This is used internally by getPixelSizeUm.
  *
- * @return products of all magnifier devices in the system or 1.0 when none is found
+ * @return product of all magnifier devices in the system or 1.0 when none is found
  */
 double CMMCore::getMagnificationFactor() const
 {
@@ -6140,7 +6342,7 @@ double CMMCore::getPixelSizedxdz(bool cached) MMCORE_LEGACY_THROW(CMMError)
  * to the pixel size configuration).  
  * See: https://github.com/micro-manager/micro-manager/issues/1984
  *
- * @param resolutionID   The pixel size configuration group name
+ * @param resolutionID   The pixel size configuration (preset) name
  * @return        Angle (dx/dz) of the Z-stage axis with the camera axis (dimensionless)
  */
 double CMMCore::getPixelSizedxdz(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
@@ -6228,10 +6430,10 @@ double CMMCore::getPixelSizedydz(const char* resolutionID) MMCORE_LEGACY_THROW(C
 }
 
 /**
- * Returns the optimal z step size in um
+ * Returns the optimal z step size in um.
  * There is no magic to this number, but lets the system configuration
- * communicate to the end user what the optimal Z step size is for this 
- * pixel size configuration
+ * communicate to the end user what the optimal Z step size is for this
+ * pixel size configuration.
  */
 double CMMCore::getPixelSizeOptimalZUm() MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6239,10 +6441,10 @@ double CMMCore::getPixelSizeOptimalZUm() MMCORE_LEGACY_THROW(CMMError)
 }
 
 /**
- * Returns the optimal z step size in um, optionally using cached pixel configuration
+ * Returns the optimal z step size in um, optionally using cached pixel configuration.
  * There is no magic to this number, but lets the system configuration
- * communicate to the end user what the optimal Z step size is for this 
- * pixel size configuration
+ * communicate to the end user what the optimal Z step size is for this
+ * pixel size configuration.
  *
  * @param cached   Uses System state cache to find active pixel size config when true
  */
@@ -6267,10 +6469,13 @@ double CMMCore::getPixelSizeOptimalZUm(bool cached) MMCORE_LEGACY_THROW(CMMError
 }
 
 /**
- * Returns the optimal z step size in um, optionally using cached pixel configuration
+ * Returns the optimal z step size in um for the given pixel size
+ * configuration.
  * There is no magic to this number, but lets the system configuration
- * communicate to the end user what the optimal Z step size is for this 
- * pixel size configuration
+ * communicate to the end user what the optimal Z step size is for this
+ * pixel size configuration.
+ *
+ * @param resolutionID  the pixel size configuration (preset) name
  */
 double CMMCore::getPixelSizeOptimalZUm(const char* resolutionID) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6286,6 +6491,8 @@ double CMMCore::getPixelSizeOptimalZUm(const char* resolutionID) MMCORE_LEGACY_T
 /**
  * Checks if the configuration already exists within a group.
  *
+ * @param groupName   the configuration group name
+ * @param configName  the configuration (preset) name
  * @return true if the configuration is already defined
  */
 bool CMMCore::isConfigDefined(const char* groupName, const char* configName)
@@ -6299,6 +6506,7 @@ bool CMMCore::isConfigDefined(const char* groupName, const char* configName)
 /**
  * Checks if the group already exists.
  *
+ * @param groupName  the configuration group name
  * @return true if the group is already defined
  */
 bool CMMCore::isGroupDefined(const char* groupName)
@@ -6310,7 +6518,18 @@ bool CMMCore::isGroupDefined(const char* groupName)
 }
 
 /**
- * Sets all com port properties in a single call
+ * Sets all com port properties in a single call.
+ *
+ * Each value is passed to setProperty() for the corresponding property of
+ * the port device.
+ *
+ * @param portName             the serial port device label
+ * @param answerTimeout        AnswerTimeout, in milliseconds
+ * @param baudRate             BaudRate, e.g. "9600"
+ * @param delayBetweenCharsMs  DelayBetweenCharsMs, in milliseconds
+ * @param handshaking          Handshaking, e.g. "Off"
+ * @param parity               Parity, e.g. "None"
+ * @param stopBits             StopBits, e.g. "1"
  */
 void CMMCore::setSerialProperties(const char* portName,
                                   const char* answerTimeout,
@@ -6329,9 +6548,12 @@ void CMMCore::setSerialProperties(const char* portName,
 }
 
 /**
- * Send string to the serial device and return an answer.
- * This command blocks until it receives an answer from the device terminated by the specified
- * sequence.
+ * Sends a command, followed by a terminator, to the serial port.
+ * Use getSerialPortAnswer() to read the reply.
+ *
+ * @param portLabel  the serial port device label
+ * @param command    the command to send
+ * @param term       the terminator to send after the command
  */
 void CMMCore::setSerialPortCommand(const char* portLabel, const char* command, const char* term) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6352,6 +6574,9 @@ void CMMCore::setSerialPortCommand(const char* portLabel, const char* command, c
 
 /**
  * Continuously read from the serial port until the terminating sequence is encountered.
+ *
+ * @param portLabel  the serial port device label
+ * @param term       the terminating sequence that ends the answer (must not be empty)
  */
 std::string CMMCore::getSerialPortAnswer(const char* portLabel, const char* term) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6375,6 +6600,9 @@ std::string CMMCore::getSerialPortAnswer(const char* portLabel, const char* term
 
 /**
  * Sends an array of characters to the serial port and returns immediately.
+ *
+ * @param portLabel  the serial port device label
+ * @param data       the bytes to send
  */
 void CMMCore::writeToSerialPort(const char* portLabel, const std::vector<char> &data) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6391,6 +6619,8 @@ void CMMCore::writeToSerialPort(const char* portLabel, const std::vector<char> &
 
 /**
  * Reads the contents of the Rx buffer.
+ *
+ * @param portLabel  the serial port device label
  */
 std::vector<char> CMMCore::readFromSerialPort(const char* portLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -6418,116 +6648,138 @@ std::vector<char> CMMCore::readFromSerialPort(const char* portLabel) MMCORE_LEGA
 
 /**
  * Write an 8-bit monochrome image to the SLM.
+ *
+ * @param slmLabel  the SLM device label
+ * @param pixels    8-bit image of getSLMWidth() x getSLMHeight() pixels
  */
-void CMMCore::setSLMImage(const char* deviceLabel, unsigned char* pixels) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setSLMImage(const char* slmLabel, unsigned char* pixels) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
    if (!pixels)
       throw CMMError("Null image");
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->SetImage(pixels);
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
  * Write a 32-bit color image to the SLM.
+ *
+ * @param slmLabel  the SLM device label
+ * @param pixels    32-bit RGB image of getSLMWidth() x getSLMHeight() pixels
  */
-void CMMCore::setSLMImage(const char* deviceLabel, imgRGB32 pixels) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setSLMImage(const char* slmLabel, imgRGB32 pixels) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
    if (!pixels)
       throw CMMError("Null image");
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->SetImage((unsigned int *) pixels);
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
  * Set all SLM pixels to a single 8-bit intensity.
+ *
+ * @param slmLabel   the SLM device label
+ * @param intensity  the 8-bit intensity to set all pixels to
  */
-void CMMCore::setSLMPixelsTo(const char* deviceLabel, unsigned char intensity) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setSLMPixelsTo(const char* slmLabel, unsigned char intensity) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->SetPixelsTo(intensity);
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
  * Set all SLM pixels to an RGB color.
+ *
+ * @param slmLabel  the SLM device label
+ * @param red       the red intensity (0-255)
+ * @param green     the green intensity (0-255)
+ * @param blue      the blue intensity (0-255)
  */
-void CMMCore::setSLMPixelsTo(const char* deviceLabel, unsigned char red, unsigned char green, unsigned char blue) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setSLMPixelsTo(const char* slmLabel, unsigned char red, unsigned char green, unsigned char blue) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->SetPixelsTo(red, green, blue);
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
  * Display the waiting image on the SLM.
+ *
+ * @param slmLabel  the SLM device label
  */
-void CMMCore::displaySLMImage(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::displaySLMImage(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->DisplayImage();
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
- * For SLM devices with build-in light source (such as projectors)
- * this will set the exposure time, but not (yet) start the illumination
+ * For SLM devices with built-in light source (such as projectors)
+ * this will set the exposure time, but not (yet) start the illumination.
+ *
+ * @param slmLabel     the SLM device label
+ * @param exposure_ms  the exposure time in milliseconds
  */
-void CMMCore::setSLMExposure(const char* deviceLabel, double exposure_ms) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setSLMExposure(const char* slmLabel, double exposure_ms) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->SetExposure(exposure_ms);
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pSLM).c_str());
+      logError(slmLabel, getDeviceErrorText(ret, pSLM).c_str());
       throw CMMError(getDeviceErrorText(ret, pSLM));
    }
 }
 
 /**
  * Returns the exposure time that will be used by the SLM for illumination
+ *
+ * @param slmLabel  the SLM device label
+ * @return the exposure time in milliseconds
  */
-double CMMCore::getSLMExposure(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getSLMExposure(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    return pSLM->GetExposure();
@@ -6537,12 +6789,12 @@ double CMMCore::getSLMExposure(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 /**
  * Returns the width (in "pixels") of the SLM
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-unsigned CMMCore::getSLMWidth(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+unsigned CMMCore::getSLMWidth(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    return pSLM->GetWidth();
@@ -6552,27 +6804,27 @@ unsigned CMMCore::getSLMWidth(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMEr
 /**
  * Returns the height (in "pixels") of the SLM
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-unsigned CMMCore::getSLMHeight(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+unsigned CMMCore::getSLMHeight(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    return pSLM->GetHeight();
 }
 
 /**
- * Returns the number of components (usually these depict colors) of the SLM
- * For instance, an RGB projector will return 3, but a grey scale SLM returns 1
+ * Returns the number of components (usually these depict colors) of the SLM.
+ * For instance, an RGB projector will return 3, but a grey scale SLM returns 1.
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-unsigned CMMCore::getSLMNumberOfComponents(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+unsigned CMMCore::getSLMNumberOfComponents(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    return pSLM->GetNumberOfComponents();
@@ -6581,12 +6833,12 @@ unsigned CMMCore::getSLMNumberOfComponents(const char* deviceLabel) MMCORE_LEGAC
 /**
  * Returns the number of bytes per SLM pixel
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-unsigned CMMCore::getSLMBytesPerPixel(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+unsigned CMMCore::getSLMBytesPerPixel(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    return pSLM->GetBytesPerPixel();
@@ -6596,12 +6848,12 @@ unsigned CMMCore::getSLMBytesPerPixel(const char* deviceLabel) MMCORE_LEGACY_THR
  * For SLMs that support sequences, returns the maximum 
  * length of the sequence that can be uploaded to the device
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-long CMMCore::getSLMSequenceMaxLength(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+long CMMCore::getSLMSequenceMaxLength(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    long numEvents;
@@ -6614,12 +6866,12 @@ long CMMCore::getSLMSequenceMaxLength(const char* deviceLabel) MMCORE_LEGACY_THR
 /**
  * Starts the sequence previously uploaded to the SLM
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-void CMMCore::startSLMSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::startSLMSequence(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->StartSLMSequence();
@@ -6630,12 +6882,12 @@ void CMMCore::startSLMSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 /**
  * Stops the SLM sequence if previously started
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  */
-void CMMCore::stopSLMSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::stopSLMSequence(const char* slmLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
    mmi::DeviceModuleLockGuard guard(pSLM);
    int ret = pSLM->StopSLMSequence();
@@ -6646,19 +6898,19 @@ void CMMCore::stopSLMSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMEr
 /**
  * Load a sequence of images into the SLM
  *
- * @param deviceLabel name of the SLM
+ * @param slmLabel    name of the SLM
  * @param imageSequence pointers to the images to be used in the sequence
  */
-void CMMCore::loadSLMSequence(const char* deviceLabel, std::vector<unsigned char *> imageSequence) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::loadSLMSequence(const char* slmLabel, std::vector<unsigned char *> imageSequence) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::SLMInstance> pSLM =
-      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::SLMInstance>(slmLabel);
 
-   unsigned long maxLength = getSLMSequenceMaxLength(deviceLabel);
+   unsigned long maxLength = getSLMSequenceMaxLength(slmLabel);
    if (imageSequence.size() > maxLength) {
       throw CMMError("The length of the requested SLM sequence (" + ToString(imageSequence.size()) +
             ") exceeds the maximum allowed (" + ToString(maxLength) +
-            ") by the SLM " + ToQuotedString(deviceLabel));
+            ") by the SLM " + ToQuotedString(slmLabel));
    }
 
    mmi::DeviceModuleLockGuard guard(pSLM);
@@ -6683,12 +6935,18 @@ void CMMCore::loadSLMSequence(const char* deviceLabel, std::vector<unsigned char
 /* GALVO CODE */
 
 /**
- * Set the Galvo to an x,y position and fire the laser for a predetermined duration.
+ * Set the Galvo to an x,y position and fire the laser for pulseTime_us
+ * microseconds.
+ *
+ * @param galvoLabel    the galvo device label
+ * @param x             the x position, in the device's native units
+ * @param y             the y position, in the device's native units
+ * @param pulseTime_us  how long to fire the laser, in microseconds
  */
-void CMMCore::pointGalvoAndFire(const char* deviceLabel, double x, double y, double pulseTime_us) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pointGalvoAndFire(const char* galvoLabel, double x, double y, double pulseTime_us) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6696,15 +6954,24 @@ void CMMCore::pointGalvoAndFire(const char* deviceLabel, double x, double y, dou
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
-void CMMCore::setGalvoSpotInterval(const char* deviceLabel, double pulseTime_us) MMCORE_LEGACY_THROW(CMMError)
+/**
+ * Sets how long the galvo illuminates each spot.
+ *
+ * Despite the name, this is the illumination time of a single spot, not
+ * the interval between spots.
+ *
+ * @param galvoLabel    the galvo device label
+ * @param pulseTime_us  the illumination time per spot, in microseconds
+ */
+void CMMCore::setGalvoSpotInterval(const char* galvoLabel, double pulseTime_us) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6712,7 +6979,7 @@ void CMMCore::setGalvoSpotInterval(const char* deviceLabel, double pulseTime_us)
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
@@ -6720,11 +6987,15 @@ void CMMCore::setGalvoSpotInterval(const char* deviceLabel, double pulseTime_us)
 
 /**
  * Set the Galvo to an x,y position
+ *
+ * @param galvoLabel  the galvo device label
+ * @param x           the x position, in the device's native units
+ * @param y           the y position, in the device's native units
  */
-void CMMCore::setGalvoPosition(const char* deviceLabel, double x, double y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setGalvoPosition(const char* galvoLabel, double x, double y) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6732,37 +7003,44 @@ void CMMCore::setGalvoPosition(const char* deviceLabel, double x, double y) MMCO
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Get the Galvo x,y position
+ *
+ * @param galvoLabel  the galvo device label
+ * @param x_stage     receives the x position, in the device's native units
+ * @param y_stage     receives the y position, in the device's native units
  */
-void CMMCore::getGalvoPosition(const char* deviceLabel, double &x, double &y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::getGalvoPosition(const char* galvoLabel, double &x_stage, double &y_stage) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
-   int ret = pGalvo->GetPosition(x, y);
+   int ret = pGalvo->GetPosition(x_stage, y_stage);
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Set the galvo's illumination state to on or off
+ *
+ * @param galvoLabel  the galvo device label
+ * @param on          true to switch the light source on, false to switch it off
  */
-void CMMCore::setGalvoIlluminationState(const char* deviceLabel, bool on) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setGalvoIlluminationState(const char* galvoLabel, bool on) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6770,7 +7048,7 @@ void CMMCore::setGalvoIlluminationState(const char* deviceLabel, bool on) MMCORE
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
@@ -6779,11 +7057,13 @@ void CMMCore::setGalvoIlluminationState(const char* deviceLabel, bool on) MMCORE
 
 /**
  * Get the Galvo x range
+ *
+ * @param galvoLabel  the galvo device label
  */
-double CMMCore::getGalvoXRange(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getGalvoXRange(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
    return pGalvo->GetXRange();
@@ -6791,11 +7071,13 @@ double CMMCore::getGalvoXRange(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 
 /**
  * Get the Galvo x minimum
+ *
+ * @param galvoLabel  the galvo device label
  */
-double CMMCore::getGalvoXMinimum(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getGalvoXMinimum(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
    return pGalvo->GetXMinimum();
@@ -6803,11 +7085,13 @@ double CMMCore::getGalvoXMinimum(const char* deviceLabel) MMCORE_LEGACY_THROW(CM
 
 /**
  * Get the Galvo y range
+ *
+ * @param galvoLabel  the galvo device label
  */
-double CMMCore::getGalvoYRange(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getGalvoYRange(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
    return pGalvo->GetYRange();
@@ -6815,11 +7099,13 @@ double CMMCore::getGalvoYRange(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 
 /**
  * Get the Galvo y minimum
+ *
+ * @param galvoLabel  the galvo device label
  */
-double CMMCore::getGalvoYMinimum(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getGalvoYMinimum(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
    return pGalvo->GetYMinimum();
@@ -6827,11 +7113,16 @@ double CMMCore::getGalvoYMinimum(const char* deviceLabel) MMCORE_LEGACY_THROW(CM
 
 /**
  * Add a vertex to a galvo polygon.
+ *
+ * @param galvoLabel    the galvo device label
+ * @param polygonIndex  index of the polygon to add the vertex to
+ * @param x             the x position of the vertex, in the device's native units
+ * @param y             the y position of the vertex, in the device's native units
  */
-void CMMCore::addGalvoPolygonVertex(const char* deviceLabel, int polygonIndex, double x, double y) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::addGalvoPolygonVertex(const char* galvoLabel, int polygonIndex, double x, double y) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6839,18 +7130,20 @@ void CMMCore::addGalvoPolygonVertex(const char* deviceLabel, int polygonIndex, d
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Remove all added polygons
+ *
+ * @param galvoLabel  the galvo device label
  */
-void CMMCore::deleteGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::deleteGalvoPolygons(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6858,7 +7151,7 @@ void CMMCore::deleteGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(C
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
@@ -6866,11 +7159,13 @@ void CMMCore::deleteGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(C
 
 /**
  * Load a set of galvo polygons to the device
+ *
+ * @param galvoLabel  the galvo device label
  */
-void CMMCore::loadGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::loadGalvoPolygons(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6878,18 +7173,21 @@ void CMMCore::loadGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(CMM
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Set the number of times to loop galvo polygons
+ *
+ * @param galvoLabel   the galvo device label
+ * @param repetitions  number of times runGalvoPolygons() draws the polygons
  */
-void CMMCore::setGalvoPolygonRepetitions(const char* deviceLabel, int repetitions) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setGalvoPolygonRepetitions(const char* galvoLabel, int repetitions) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6897,7 +7195,7 @@ void CMMCore::setGalvoPolygonRepetitions(const char* deviceLabel, int repetition
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
@@ -6905,11 +7203,13 @@ void CMMCore::setGalvoPolygonRepetitions(const char* deviceLabel, int repetition
 
 /**
  * Run a loop of galvo polygons
+ *
+ * @param galvoLabel  the galvo device label
  */
-void CMMCore::runGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::runGalvoPolygons(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6917,18 +7217,20 @@ void CMMCore::runGalvoPolygons(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Run a sequence of galvo positions
+ *
+ * @param galvoLabel  the galvo device label
  */
-void CMMCore::runGalvoSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::runGalvoSequence(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
 
@@ -6936,18 +7238,20 @@ void CMMCore::runGalvoSequence(const char* deviceLabel) MMCORE_LEGACY_THROW(CMME
 
    if (ret != DEVICE_OK)
    {
-      logError(deviceLabel, getDeviceErrorText(ret, pGalvo).c_str());
+      logError(galvoLabel, getDeviceErrorText(ret, pGalvo).c_str());
       throw CMMError(getDeviceErrorText(ret, pGalvo));
    }
 }
 
 /**
  * Get the name of the active galvo channel (for a multi-laser galvo device).
+ *
+ * @param galvoLabel  the galvo device label
  */
-std::string CMMCore::getGalvoChannel(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+std::string CMMCore::getGalvoChannel(const char* galvoLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::GalvoInstance> pGalvo =
-      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(deviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::GalvoInstance>(galvoLabel);
 
    mmi::DeviceModuleLockGuard guard(pGalvo);
    return pGalvo->GetChannel();
@@ -6960,47 +7264,54 @@ std::string CMMCore::getGalvoChannel(const char* deviceLabel) MMCORE_LEGACY_THRO
 
 /**
 * Stops the pressure pump
+*
+* @param pumpLabel  the pressure pump device label
 */
-void CMMCore::pressurePumpStop(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pressurePumpStop(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::PressurePumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->Stop();
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Calibrates the pump
+*
+* @param pumpLabel  the pressure pump device label
 */
-void CMMCore::pressurePumpCalibrate(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pressurePumpCalibrate(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::PressurePumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->Calibrate();
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
-* Returns boolean whether the pump is operational before calibration
+* Returns true if the pump must be calibrated (see pressurePumpCalibrate())
+* before use.
+*
+* @param pumpLabel  the pressure pump device label
 */
-bool CMMCore::pressurePumpRequiresCalibration(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::pressurePumpRequiresCalibration(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::PressurePumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     return pPump->RequiresCalibration();
@@ -7008,11 +7319,13 @@ bool CMMCore::pressurePumpRequiresCalibration(const char* deviceLabel) MMCORE_LE
 
 /**
 * Gets the pressure of the pump in kPa
+*
+* @param pumplabel  the pressure pump device label
 */
-double CMMCore::getPumpPressureKPa(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getPumpPressureKPa(const char* pumplabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::PressurePumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(pumplabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     double pressurekPa = 0;
@@ -7020,7 +7333,7 @@ double CMMCore::getPumpPressureKPa(const char* deviceLabel) MMCORE_LEGACY_THROW(
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumplabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
     return pressurekPa;
@@ -7028,62 +7341,75 @@ double CMMCore::getPumpPressureKPa(const char* deviceLabel) MMCORE_LEGACY_THROW(
 
 /**
 * Sets the pressure of the pump in kPa
+*
+* @param pumplabel  the pressure pump device label
+* @param pressure   the pressure in kPa
 */
-void CMMCore::setPumpPressureKPa(const char* deviceLabel, double pressurekPa) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPumpPressureKPa(const char* pumplabel, double pressure) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::PressurePumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::PressurePumpInstance>(pumplabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
-    int ret = pPump->SetPressureKPa(pressurekPa);
+    int ret = pPump->SetPressureKPa(pressure);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumplabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Stops the volumetric pump
+*
+* @param pumpLabel  the volumetric pump device label
 */
-void CMMCore::volumetricPumpStop(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::volumetricPumpStop(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->Stop();
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Homes the pump
+*
+* @param pumpLabel  the volumetric pump device label
 */
-void CMMCore::volumetricPumpHome(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::volumetricPumpHome(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->Home();
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
-bool CMMCore::volumetricPumpRequiresHoming(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+/**
+ * Returns true if the pump must be homed (see volumetricPumpHome()) before
+ * use.
+ *
+ * @param pumpLabel  the volumetric pump device label
+ */
+bool CMMCore::volumetricPumpRequiresHoming(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     return pPump->RequiresHoming();
@@ -7091,29 +7417,34 @@ bool CMMCore::volumetricPumpRequiresHoming(const char* deviceLabel) MMCORE_LEGAC
 
 /**
 * Sets whether the pump direction needs to be inverted
+*
+* @param pumpLabel  the volumetric pump device label
+* @param invert     true to invert the pump direction
 */
-void CMMCore::invertPumpDirection(const char* deviceLabel, bool invert) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::invertPumpDirection(const char* pumpLabel, bool invert) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->InvertDirection(invert);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Gets whether the pump direction needs to be inverted
+*
+* @param pumpLabel  the volumetric pump device label
 */
-bool CMMCore::isPumpDirectionInverted(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+bool CMMCore::isPumpDirectionInverted(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     bool invert = false;
@@ -7121,38 +7452,43 @@ bool CMMCore::isPumpDirectionInverted(const char* deviceLabel) MMCORE_LEGACY_THR
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
     return invert;
 }
 
 /**
-* Sets the volume of fluid in the pump in uL. Note it does not withdraw upto
+* Sets the volume of fluid in the pump in uL. Note it does not withdraw up to
 * this amount. It is merely to inform MM of the volume in a prefilled pump.
+*
+* @param pumpLabel  the volumetric pump device label
+* @param volume     the volume of fluid in the pump, in uL
 */
-void CMMCore::setPumpVolume(const char* deviceLabel, double volUl) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPumpVolume(const char* pumpLabel, double volume) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
-    int ret = pPump->SetVolumeUl(volUl);
+    int ret = pPump->SetVolumeUl(volume);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Get the fluid volume in the pump in uL
+*
+* @param pumpLabel  the volumetric pump device label
 */
-double CMMCore::getPumpVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getPumpVolume(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     double volUl = 0;
@@ -7160,7 +7496,7 @@ double CMMCore::getPumpVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMEr
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
     return volUl;
@@ -7168,29 +7504,34 @@ double CMMCore::getPumpVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMEr
 
 /**
 * Sets the max volume of the pump in uL
+*
+* @param pumpLabel  the volumetric pump device label
+* @param volume     the maximum volume of the pump, in uL
 */
-void CMMCore::setPumpMaxVolume(const char* deviceLabel, double volUl) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPumpMaxVolume(const char* pumpLabel, double volume) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
-    int ret = pPump->SetMaxVolumeUl(volUl);
+    int ret = pPump->SetMaxVolumeUl(volume);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Gets the max volume of the pump in uL
+*
+* @param pumpLabel  the volumetric pump device label
 */
-double CMMCore::getPumpMaxVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getPumpMaxVolume(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     double volUl = 0;
@@ -7198,7 +7539,7 @@ double CMMCore::getPumpMaxVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CM
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
     return volUl;
@@ -7206,29 +7547,34 @@ double CMMCore::getPumpMaxVolume(const char* deviceLabel) MMCORE_LEGACY_THROW(CM
 
 /**
 * Sets the flowrate of the pump in uL per second
+*
+* @param pumpLabel  the volumetric pump device label
+* @param volume     the flow rate in uL per second
 */
-void CMMCore::setPumpFlowrate(const char* deviceLabel, double UlperSec) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::setPumpFlowrate(const char* pumpLabel, double volume) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
-    int ret = pPump->SetFlowrateUlPerSecond(UlperSec);
+    int ret = pPump->SetFlowrateUlPerSecond(volume);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Gets the flowrate of the pump in uL per second
+*
+* @param pumpLabel  the volumetric pump device label
 */
-double CMMCore::getPumpFlowrate(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+double CMMCore::getPumpFlowrate(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     double UlperSec = 0;
@@ -7236,7 +7582,7 @@ double CMMCore::getPumpFlowrate(const char* deviceLabel) MMCORE_LEGACY_THROW(CMM
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
     return UlperSec;
@@ -7245,54 +7591,62 @@ double CMMCore::getPumpFlowrate(const char* deviceLabel) MMCORE_LEGACY_THROW(CMM
 /**
 * Start dispensing at the set flowrate until syringe is empty, or manually
 * stopped (whichever occurs first).
+*
+* @param pumpLabel  the volumetric pump device label
 */
-void CMMCore::pumpStart(const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pumpStart(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->Start();
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Dispenses for the provided duration (in seconds) at the set flowrate
+*
+* @param pumpLabel  the volumetric pump device label
+* @param seconds    how long to dispense, in seconds
 */
-void CMMCore::pumpDispenseDurationSeconds(const char* deviceLabel, double seconds) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pumpDispenseDurationSeconds(const char* pumpLabel, double seconds) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->DispenseDurationSeconds(seconds);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
 
 /**
 * Dispenses the provided volume (in uL) at the set flowrate
+*
+* @param pumpLabel   the volumetric pump device label
+* @param microLiter  the volume to dispense, in uL
 */
-void CMMCore::pumpDispenseVolumeUl(const char* deviceLabel, double microLiter) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::pumpDispenseVolumeUl(const char* pumpLabel, double microLiter) MMCORE_LEGACY_THROW(CMMError)
 {
     std::shared_ptr<mmi::VolumetricPumpInstance> pPump =
-        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(deviceLabel);
+        deviceManager_->GetDeviceOfType<mmi::VolumetricPumpInstance>(pumpLabel);
     mmi::DeviceModuleLockGuard guard(pPump);
 
     int ret = pPump->DispenseVolumeUl(microLiter);
 
     if (ret != DEVICE_OK)
     {
-        logError(deviceLabel, getDeviceErrorText(ret, pPump).c_str());
+        logError(pumpLabel, getDeviceErrorText(ret, pPump).c_str());
         throw CMMError(getDeviceErrorText(ret, pPump));
     }
 }
@@ -7304,6 +7658,8 @@ void CMMCore::pumpDispenseVolumeUl(const char* deviceLabel, double microLiter) M
  * Saves the current system state to a text file of the MM specific format.
  * The file records only read-write properties.
  * The file format is directly readable by the complementary loadSystemState() command.
+ *
+ * @param fileName  path of the file to write
  */
 void CMMCore::saveSystemState(const char* fileName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7333,11 +7689,12 @@ void CMMCore::saveSystemState(const char* fileName) MMCORE_LEGACY_THROW(CMMError
 }
 
 /**
- * Loads the system configuration from the text file conforming to the MM specific format.
- * The configuration contains a list of commands to build the desired system state from
- * read-write properties.
+ * Loads a system state file written by saveSystemState() and applies its
+ * property values.
  *
  * Format specification: the same as in loadSystemConfiguration() command
+ *
+ * @param fileName  path of the file to read
  */
 void CMMCore::loadSystemState(const char* fileName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7410,6 +7767,8 @@ void CMMCore::loadSystemState(const char* fileName) MMCORE_LEGACY_THROW(CMMError
  * The configuration file records only the information essential to the hardware
  * setup: devices, labels, pre-initialization properties, and configurations.
  * The file format is the same as for the system state.
+ *
+ * @param fileName  path of the file to write
  */
 void CMMCore::saveSystemConfiguration(const char* fileName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7623,13 +7982,15 @@ void CMMCore::saveSystemConfiguration(const char* fileName) MMCORE_LEGACY_THROW(
  * The first field in the line always specifies the command from the following set of values:
  *    Device - executes loadDevice()
  *    Label - executes defineStateLabel() command
- *    Property - executes setPropertyCommand()
+ *    Property - executes setProperty()
  *    Configuration - ignored for backward compatibility
  *
  * The remaining fields in the line will be used for corresponding command parameters.
  * The number of parameters depends on the actual command used.
  *
  * This function is not thread-safe.
+ *
+ * @param fileName  path of the file to read
  */
 void CMMCore::loadSystemConfiguration(const char* fileName) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7935,6 +8296,8 @@ void CMMCore::loadSystemConfigurationImpl(const char* fileName) MMCORE_LEGACY_TH
  * remains valid until it is unregistered.
  *
  * Must not be called from within a callback handler.
+ *
+ * @param cb  the callback object, or nullptr to unregister
  */
 void CMMCore::registerCallback(MMEventCallback* cb) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -8047,6 +8410,8 @@ double CMMCore::getCurrentFocusScore()
 
 /**
  * Enables or disables the operation of the continuous focusing hardware device.
+ *
+ * @param enable  true to enable continuous focus, false to disable it
  */
 void CMMCore::enableContinuousFocus(bool enable) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -8118,6 +8483,8 @@ bool CMMCore::isContinuousFocusLocked() MMCORE_LEGACY_THROW(CMMError)
 
 /**
  * Check if a stage has continuous focusing capability (positions can be set while continuous focus runs).
+ *
+ * @param stageLabel  the stage device label
  */
 bool CMMCore::isContinuousFocusDrive(const char* stageLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -8177,7 +8544,9 @@ void CMMCore::incrementalFocus() MMCORE_LEGACY_THROW(CMMError)
 
 
 /**
- * Applies offset the one-shot focusing device.
+ * Applies an offset to the one-shot focusing device.
+ *
+ * @param offset  the offset, in the autofocus device's units
  */
 void CMMCore::setAutoFocusOffset(double offset) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -8562,12 +8931,12 @@ void CMMCore::CheckPropertyName(const char* propName) MMCORE_LEGACY_THROW(CMMErr
             MMERR_InvalidContents);
 }
 
-void CMMCore::CheckPropertyValue(const char* value) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::CheckPropertyValue(const char* propValue) MMCORE_LEGACY_THROW(CMMError)
 {
-   if (!value)
+   if (!propValue)
       throw CMMError("Null property value", MMERR_NullPointerException);
-   if (ContainsForbiddenCharacters(value))
-      throw CMMError("Property value " + ToQuotedString(value) + " contains reserved characters",
+   if (ContainsForbiddenCharacters(propValue))
+      throw CMMError("Property value " + ToQuotedString(propValue) + " contains reserved characters",
             MMERR_InvalidContents);
 }
 
@@ -8716,7 +9085,9 @@ std::string CMMCore::getDeviceErrorText(int deviceCode, std::shared_ptr<mmi::Dev
 }
 
 /**
- * Returns a pre-defined error test with the given error code
+ * Returns a pre-defined error text with the given error code.
+ *
+ * @param code  the MMCore error code
  */
 std::string CMMCore::getCoreErrorText(int code) const
 {
@@ -8752,14 +9123,16 @@ std::string CMMCore::getDeviceName(std::shared_ptr<mmcore::internal::DeviceInsta
  * (i.e. whether or not detectDevice() may be safely called).
  *
  * For legacy reasons, an exception is not thrown if there is an error.
- * Instead, false is returned if label is not a valid device.
+ * Instead, false is returned if deviceLabel is not a valid device.
+ *
+ * @param deviceLabel  the device label
  */
-bool CMMCore::supportsDeviceDetection(const char* label)
+bool CMMCore::supportsDeviceDetection(const char* deviceLabel)
 {
    try
    {
       std::shared_ptr<mmi::DeviceInstance> pDevice =
-         deviceManager_->GetDevice(label);
+         deviceManager_->GetDevice(deviceLabel);
       mmi::DeviceModuleLockGuard guard(pDevice);
       return pDevice->SupportsDeviceDetection();
    }
@@ -8771,19 +9144,19 @@ bool CMMCore::supportsDeviceDetection(const char* label)
 
 /**
  * Tries to communicate to a device through a given serial port
- * Used to automate discovery of correct serial port
- * Also configures the serial port correctly
+ * Used to automate discovery of correct serial port.
+ * Also configures the serial port correctly.
  *
  * For legacy reasons, an exception is not thrown if there is an error.
- * Instead, MM::Unimplemented is returned if label is not a valid device.
+ * Instead, MM::Unimplemented is returned if deviceLabel is not a valid device.
  *
- * @param label  the label of the device for which the serial port should be found
+ * @param deviceLabel the label of the device for which the serial port should be found
  */
-MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
+MM::DeviceDetectionStatus CMMCore::detectDevice(const char* deviceLabel)
 {
    try
    {
-      CheckDeviceLabel(label);
+      CheckDeviceLabel(deviceLabel);
    }
    catch (const CMMError&)
    {
@@ -8798,7 +9171,7 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
    try
    {
       std::shared_ptr<mmi::DeviceInstance> pDevice =
-         deviceManager_->GetDevice(label);
+         deviceManager_->GetDevice(deviceLabel);
 
       mmi::DeviceModuleLockGuard guard(pDevice);
       try
@@ -8839,7 +9212,7 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
             {
                LOG_ERROR(coreLogger_) <<
                   "Device detection: error gathering property " << (*sit).c_str() <<
-                  " of port " << port << " while testing for device " << label;
+                  " of port " << port << " while testing for device " << deviceLabel;
 	    }
          }
       }
@@ -8850,7 +9223,7 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
    catch(...)
    {
       LOG_ERROR(coreLogger_) << "Device detection: error testing ports " <<
-         (port.empty() ? "none" : port) << " for device " << label;
+         (port.empty() ? "none" : port) << " for device " << deviceLabel;
    }
 
    // if the device is not there, restore the parameters to the original settings
@@ -8868,7 +9241,7 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
             {
                LOG_ERROR(coreLogger_) <<
                   "Device detection: error restoring port " << port <<
-                  " state after testing for device " << label;
+                  " state after testing for device " << deviceLabel;
             }
          }
       }
@@ -8878,7 +9251,8 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
 }
 
 /**
- * Performs auto-detection and loading of child devices that are attached to a Hub device.
+ * Detects the child devices attached to a Hub device and returns their names.
+ * Load them with loadDevice().
  * For example, if a motorized microscope is represented by a Hub device, it is capable of
  * discovering what specific child devices are currently attached. In that case this call might
  * report that Z-stage, filter changer and objective turret are currently installed and return three
@@ -8889,54 +9263,78 @@ MM::DeviceDetectionStatus CMMCore::detectDevice(const char* label)
  * intended for use during initial configuration, not routine loading of
  * devices. These restrictions may be relaxed in the future if possible.
  *
- * @param hubDeviceLabel    the label for the device of type Hub
+ * @param hubLabel          the label for the device of type Hub
  */
-std::vector<std::string> CMMCore::getInstalledDevices(const char* hubDeviceLabel) MMCORE_LEGACY_THROW(CMMError)
+std::vector<std::string> CMMCore::getInstalledDevices(const char* hubLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::HubInstance> pHub =
-      deviceManager_->GetDeviceOfType<mmi::HubInstance>(hubDeviceLabel);
+      deviceManager_->GetDeviceOfType<mmi::HubInstance>(hubLabel);
 
    mmi::DeviceModuleLockGuard guard(pHub);
    return pHub->GetInstalledPeripheralNames();
 }
 
+/**
+ * Returns the labels of the loaded devices whose parent is the given hub.
+ *
+ * Returns an empty vector if hubLabel is not a loaded hub device.
+ *
+ * @param hubLabel  the hub device label
+ */
 std::vector<std::string> CMMCore::getLoadedPeripheralDevices(const char* hubLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    CheckDeviceLabel(hubLabel);
    return deviceManager_->GetLoadedPeripherals(hubLabel);
 }
 
-std::string CMMCore::getInstalledDeviceDescription(const char* hubLabel, const char* deviceLabel) MMCORE_LEGACY_THROW(CMMError)
+/**
+ * Returns the description of a peripheral device attached to a hub.
+ *
+ * Returns "N/A" if the device adapter provides no description.
+ *
+ * @param hubLabel         the hub device label
+ * @param peripheralLabel  the peripheral's device name, as returned by
+ *                         getInstalledDevices()
+ */
+std::string CMMCore::getInstalledDeviceDescription(const char* hubLabel, const char* peripheralLabel) MMCORE_LEGACY_THROW(CMMError)
 {
    std::shared_ptr<mmi::HubInstance> pHub =
       deviceManager_->GetDeviceOfType<mmi::HubInstance>(hubLabel);
-   CheckDeviceLabel(deviceLabel);
+   CheckDeviceLabel(peripheralLabel);
 
    std::string description;
    {
       mmi::DeviceModuleLockGuard guard(pHub);
-      description = pHub->GetInstalledPeripheralDescription(deviceLabel);
+      description = pHub->GetInstalledPeripheralDescription(peripheralLabel);
    }
    return description.empty() ? "N/A" : description;
 }
 
 /**
- * \brief Testing only: load a mock device adapter.
- * 
- * This function is designed for unit testing of MMCore itself, and its
- * interface is subject to change. It is also not designed for language
- * bindings (Java, Python) in mind (at least for now).
- * 
- * Do not use this in production code.
- * 
- * The caller is responsible for keeping \p implementation valid until this
- * Core is destroyed (or until unloadLibrary(name) is called, but that is
- * not recommended.)
+ * \brief Experimental: load a device adapter implemented by the client.
+ *
+ * The adapter becomes available under \p name, as if it were a device adapter
+ * library, and its devices can be loaded with loadDevice(). See
+ * ClientDeviceAdapter for the requirements on the implementation.
+ *
+ * This function is experimental and subject to change. It is a C++ API and is
+ * not designed to be exposed as-is in language bindings.
+ *
+ * The Core keeps a reference to \p adapter until the adapter has been
+ * unloaded (by unloadLibrary() or destruction of the Core) and all of its
+ * devices have been deleted. The reference may be released on whichever
+ * thread performs the unloading or destruction.
+ *
+ * @param name     the name to register the adapter under
+ * @param adapter  the adapter implementation
+ *
+ * \throws CMMError if \p name is null or empty, \p adapter is null, or an
+ * adapter named \p name is already loaded.
  */
-void CMMCore::loadMockDeviceAdapter(const char* name,
-      MockDeviceAdapter* implementation) MMCORE_LEGACY_THROW(CMMError)
+void CMMCore::loadClientDeviceAdapter(const char* name,
+      std::shared_ptr<ClientDeviceAdapter> adapter) MMCORE_LEGACY_THROW(CMMError)
 {
    if (!name)
       throw CMMError("Null device adapter name");
-   pluginManager_->LoadMockAdapter(name, implementation);
+   pluginManager_->LoadClientAdapter(name, std::move(adapter));
 }

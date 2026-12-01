@@ -51,7 +51,7 @@
 #include "ErrorCodes.h"
 #include "LogLevel.h"
 #include "Logging/Logger.h"
-#include "MockDeviceAdapter.h"
+#include "ClientDeviceAdapter.h"
 #include "Notification.h"
 
 #include "MMDevice.h"
@@ -690,10 +690,10 @@ public:
    ///@}
 
 #if !defined(SWIGJAVA) && !defined(SWIGPYTHON)
-   /** \name Testing */
+   /** \name Client device adapters (experimental) */
    ///@{
-   void loadMockDeviceAdapter(const char* name,
-         MockDeviceAdapter* implementation) MMCORE_LEGACY_THROW(CMMError);
+   void loadClientDeviceAdapter(const char* name,
+         std::shared_ptr<ClientDeviceAdapter> adapter) MMCORE_LEGACY_THROW(CMMError);
    ///@}
 #endif
 
@@ -788,7 +788,7 @@ private:
 
    void initializeAllDevicesSerial() MMCORE_LEGACY_THROW(CMMError);
    void initializeAllDevicesParallel() MMCORE_LEGACY_THROW(CMMError);
-   int initializeVectorOfDevices(std::vector<std::pair<std::shared_ptr<mmcore::internal::DeviceInstance>, std::string> > pDevices);
+   void initializeVectorOfDevices(std::vector<std::pair<std::shared_ptr<mmcore::internal::DeviceInstance>, std::string> > pDevices);
 
    void postNotification(
       mmcore::internal::Notification notification);

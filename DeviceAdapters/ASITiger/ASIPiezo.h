@@ -20,15 +20,13 @@
 // AUTHOR:        Jon Daniels (jon@asiimaging.com) 09/2013
 //
 
-#ifndef ASIPIEZO_H
-#define ASIPIEZO_H
+#pragma once
 
-#include "ASIPeripheralBase.h"
+#include "ASIDevice.h"
 #include "MMDevice.h"
 #include "DeviceBase.h"
 
-class CPiezo : public ASIPeripheralBase<CStageBase, CPiezo>
-{
+class CPiezo : public ASIDevice<CStageBase<CPiezo>> {
 public:
     explicit CPiezo(const char* name);
     ~CPiezo() = default;
@@ -109,7 +107,7 @@ public:
    int OnUseSequence          (MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnFastSequence         (MM::PropertyBase* pProp, MM::ActionType eAct);
    //Others
-   int OnVector				  (MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnVector(MM::PropertyBase* pProp, MM::ActionType eAct);
 
 private:
     int OnSaveJoystickSettings();
@@ -117,15 +115,13 @@ private:
     // Properties
     void CreateSingleAxisRiseTimeProperty();
 
-    std::string axisLetter_;
-   double unitMult_;
-   double stepSizeUm_;
-   bool ring_buffer_supported_;
-   long ring_buffer_capacity_;
-   bool ttl_trigger_supported_;
-   bool ttl_trigger_enabled_;
-   bool runningFastSequence_;
-   std::vector<double> sequence_;
+    std::string axisLetter_ = g_EmptyAxisLetterStr; // value determined by extended name
+    double unitMult_ = g_StageDefaultUnitMult; // later will try to read actual setting
+    double stepSizeUm_ = g_StageMinStepSize;
+    long ring_buffer_capacity_ = 0;
+    bool ring_buffer_supported_ = false;
+    bool ttl_trigger_supported_ = false;
+    bool ttl_trigger_enabled_ = false;
+    bool runningFastSequence_ = false;
+    std::vector<double> sequence_{};
 };
-
-#endif // ASIPIEZO_H

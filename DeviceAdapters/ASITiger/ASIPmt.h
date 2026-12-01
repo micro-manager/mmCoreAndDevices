@@ -20,14 +20,13 @@
 // AUTHOR:        Vikram Kopuri (vik@asiimaging.com) 04/2016
 //
 
-#ifndef ASIPMT_H
-#define ASIPMT_H
+#pragma once
 
-#include "ASIPeripheralBase.h"
+#include "ASIDevice.h"
 #include "MMDevice.h"
 #include "DeviceBase.h"
 
-class CPMT : public ASIPeripheralBase<CSignalIOBase, CPMT>
+class CPMT : public ASIDevice<CSignalIOBase<CPMT>>
 {
 public:
     explicit CPMT(const char* name);
@@ -35,7 +34,6 @@ public:
 
    // Device API
    int Initialize();
-   bool Busy(){return false;};
    
    // ADC API
    int SetGateOpen(bool open); //reset overload
@@ -49,22 +47,21 @@ public:
    int IsDASequenceable(bool& isSequenceable) const {isSequenceable = false; return DEVICE_OK;}
 
    // action interface
-   int OnSaveCardSettings     (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnRefreshProperties    (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnGain                 (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnAverage              (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnPMTSignal			  (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnPMTOverload    	  (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnOverloadReset        (MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnSaveCardSettings(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnRefreshProperties(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnGain(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnAverage(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnPMTSignal(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnPMTOverload(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnOverloadReset(MM::PropertyBase* pProp, MM::ActionType eAct);
 
 private:
-   int channel_; 
-   char channelAxisChar_;
-   std::string axisLetter_;
-   int gain_;
-   int avg_length_;
-   int UpdateGain();
-   int UpdateAvg();
- };
+    int UpdateGain();
+    int UpdateAvg();
 
-#endif // ASIPMT_H
+    std::string axisLetter_ = g_EmptyAxisLetterStr; // value determined by extended name
+    int channel_ = 1;
+    char channelAxisChar_ = 'X';
+    int gain_ = 0;
+    int avgLength_ = 0;
+ };

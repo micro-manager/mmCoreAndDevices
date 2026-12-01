@@ -20,133 +20,106 @@
 
 #pragma once
 
-#ifdef _WIN32
-   #define WIN32_LEAN_AND_MEAN
-   #include <windows.h>
-#else
-   #include <pthread.h>
-#endif
+#include <mutex>
+#include <thread>
 
 /**
  * @brief Base class for threads in MM devices.
+ *
+ * @attention New code should use std::thread instead.
  */
 class MMDeviceThreadBase
 {
 public:
-   MMDeviceThreadBase() : thread_(0) {}
-   virtual ~MMDeviceThreadBase() {}
+   MMDeviceThreadBase() {}
 
+   virtual ~MMDeviceThreadBase()
+   {
+      // Detaching on destruction may not be the ideal design, but the only one
+      // possible given previous behavior (which leaked the native handle).
+      if (thread_.joinable())
+         thread_.detach();
+   }
+
+   // Cannot copy a thread
+   MMDeviceThreadBase(const MMDeviceThreadBase&) = delete;
+   MMDeviceThreadBase& operator=(const MMDeviceThreadBase&) = delete;
+
+   // We also cannot safely support move because the thread calls svc() by
+   // reference.
+   MMDeviceThreadBase(MMDeviceThreadBase&&) = delete;
+   MMDeviceThreadBase& operator=(MMDeviceThreadBase&&) = delete;
+
+   /**
+    * @brief This function is called on the new thread.
+    *
+    * The return value is ignored.
+    */
    virtual int svc() = 0;
 
-   virtual int activate()
+   void activate()
    {
-#ifdef _WIN32
-      DWORD id;
-      thread_ = CreateThread(NULL, 0, ThreadProc, this, 0, &id);
-#else
-      pthread_create(&thread_, NULL, ThreadProc, this);
-#endif
-      return 0; // TODO: return thread id
+      if (thread_.joinable())
+         thread_.detach();
+      thread_ = std::thread([this]() { (void)svc(); });
+      // Note: failure to create the thread will throw std::system_error, but
+      // that only happens upon resource exhaustion (normally rare; akin to
+      // std::bad_alloc). Most callers do not handle this, but terminating with
+      // an uncaught exception is preferable to silently continuing (as we
+      // previously did).
    }
 
    void wait()
    {
-#ifdef _WIN32
-      WaitForSingleObject(thread_, INFINITE);
-#else
-      pthread_join(thread_, NULL);
-#endif
+      // Calling wait() on an already-wait()ed thread, or a never-activate()ed
+      // thread, is dubious usage, but the previous implementation allowed it,
+      // at least on Windows. So we must remain lenient here.
+      if (thread_.joinable())
+         thread_.join();
    }
 
 private:
-   // Forbid copying
-   MMDeviceThreadBase(const MMDeviceThreadBase&);
-   MMDeviceThreadBase& operator=(const MMDeviceThreadBase&);
-
-#ifdef _WIN32
-   HANDLE
-#else
-   pthread_t
-#endif
-   thread_;
-
-   static
-#ifdef _WIN32
-   DWORD WINAPI
-#else
-   void*
-#endif
-   ThreadProc(void* param)
-   {
-      MMDeviceThreadBase* pThrObj = (MMDeviceThreadBase*) param;
-#ifdef _WIN32
-      return pThrObj->svc();
-#else
-      pThrObj->svc();
-      return (void*) 0;
-#endif
-   }
+   std::thread thread_;
 };
 
 /**
  * @brief Critical section lock.
+ *
+ * @attention New code should use std::mutex or std::recursive_mutex instead
+ * (note that MMThreadLock is recursive).
  */
 class MMThreadLock
 {
 public:
-   MMThreadLock()
-   {
-#ifdef _WIN32
-      InitializeCriticalSection(&lock_);
-#else
-      pthread_mutexattr_t a;
-      pthread_mutexattr_init(&a);
-      pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
-      pthread_mutex_init(&lock_, &a);
-      pthread_mutexattr_destroy(&a);
-#endif
-   }
+   MMThreadLock() = default;
 
-   ~MMThreadLock()
-   {
-#ifdef _WIN32
-      DeleteCriticalSection(&lock_);
-#else
-      pthread_mutex_destroy(&lock_);
-#endif
-   }
+   // Disallow moving because we always did and no reason to newly allow.
+   ~MMThreadLock() = default;
+   MMThreadLock(const MMThreadLock&) = delete;
+   MMThreadLock& operator=(const MMThreadLock&) = delete;
+   MMThreadLock(MMThreadLock&&) = delete;
+   MMThreadLock& operator=(MMThreadLock&&) = delete;
 
    void Lock()
    {
-#ifdef _WIN32
-      EnterCriticalSection(&lock_);
-#else
-      pthread_mutex_lock(&lock_);
-#endif
+      mutex_.lock();
    }
 
    void Unlock()
    {
-#ifdef _WIN32
-      LeaveCriticalSection(&lock_);
-#else
-      pthread_mutex_unlock(&lock_);
-#endif
+      mutex_.unlock();
    }
 
 private:
-   // Forbid copying
-   MMThreadLock(const MMThreadLock&);
-   MMThreadLock& operator=(const MMThreadLock&);
-
-#ifdef _WIN32
-   CRITICAL_SECTION
-#else
-   pthread_mutex_t
-#endif
-   lock_;
+   std::recursive_mutex mutex_;
 };
 
+
+/**
+ * @brief RAII object to acquire and auto-release MMThreadLock.
+ *
+ * @attention New code should use std::lock_guard instead.
+ */
 class MMThreadGuard
 {
 public:
@@ -157,22 +130,21 @@ public:
 
    MMThreadGuard(MMThreadLock* lock) : lock_(lock)
    {
-      if (lock != 0)
+      if (lock != nullptr)
          lock_->Lock();
    }
 
-   bool isLocked() {return lock_ == 0 ? false : true;}
-
    ~MMThreadGuard()
    {
-      if (lock_ != 0)
+      if (lock_ != nullptr)
          lock_->Unlock();
    }
 
-private:
-   // Forbid copying
-   MMThreadGuard(const MMThreadGuard&);
-   MMThreadGuard& operator=(const MMThreadGuard&);
+   MMThreadGuard(const MMThreadGuard&) = delete;
+   MMThreadGuard& operator=(const MMThreadGuard&) = delete;
+   MMThreadGuard(MMThreadGuard&&) = delete;
+   MMThreadGuard& operator=(MMThreadGuard&&) = delete;
 
+private:
    MMThreadLock* lock_;
 };

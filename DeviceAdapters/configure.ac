@@ -14,14 +14,11 @@ AX_CXX_COMPILE_STDCXX([17], [noext])
 MM_GMOCK([$srcdir/../../testing/googletest], [\$(top_srcdir)/../../testing/googletest])
 AM_CONDITIONAL([BUILD_CPP_TESTS], [test "x$have_gmock" = xyes])
 
-# TODO: Following should decide whether adapters depending on BOOST get build
-AX_BOOST_BASE([1.48.0])
+AX_BOOST_BASE([1.69.0], [],
+   [AC_MSG_ERROR([Boost >= 1.69 is required; use --with-boost=DIR if it is installed in a nonstandard location])])
 AX_BOOST_THREAD
-AX_BOOST_ASIO
-AX_BOOST_SYSTEM
 AX_BOOST_CHRONO
 AX_BOOST_DATE_TIME
-AX_BOOST_FILESYSTEM
 
 # Find Micro-Manager headers
 micromanager_cpp_path=${ac_pwd}/..
@@ -422,6 +419,15 @@ else
    AC_MSG_RESULT([not found])
 fi
 
+# Spinnaker C API (FLIR); installed with the Spinnaker SDK.
+AC_MSG_CHECKING(for Spinnaker C API)
+AM_CONDITIONAL([BUILD_SPINNAKERC],[test -f "/opt/spinnaker/include/spinc/SpinnakerC.h"])
+if test -f "/opt/spinnaker/include/spinc/SpinnakerC.h"; then
+   AC_MSG_RESULT([found])
+else
+   AC_MSG_RESULT([not found])
+fi
+
 
 # Vimba X (Allied Vision) SDK
 MM_ARG_WITH_OPTIONAL_LIB([Vimba X], [vimba-x], [VIMBA_X])
@@ -574,6 +580,7 @@ m4_define([device_adapter_dirs], [m4_strip([
    DTOpenLayer
    DemoCamera
    Diskovery
+   EnderscopeStage
    EvidentIX85
    FakeCamera
    FocalPoint
@@ -649,6 +656,7 @@ m4_define([device_adapter_dirs], [m4_strip([
    SouthPort
    SpectralLMM5
    Spinnaker
+   SpinnakerC
    Spot
    StarlightXpress
    SutterLambda

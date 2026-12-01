@@ -18,17 +18,16 @@
 //                INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES.
 //
 // AUTHOR:        Jon Daniels (jon@asiimaging.com) 09/2013
-//                Modified for Tunable lens by Vik (vik@asiimaging.com)	05/2017
+//                Modified for Tunable lens by Vik (vik@asiimaging.com) 05/2017
 //
 
-#ifndef ASILENS_H
-#define ASILENS_H
+#pragma once
 
-#include "ASIPeripheralBase.h"
+#include "ASIDevice.h"
 #include "MMDevice.h"
 #include "DeviceBase.h"
 
-class CLens : public ASIPeripheralBase<CStageBase, CLens>
+class CLens : public ASIDevice<CStageBase<CLens>>
 {
 public:
     explicit CLens(const char* name);
@@ -36,7 +35,6 @@ public:
 
    // Device API
    int Initialize();
-   bool Busy();
 
    // Lens API
    int Stop();
@@ -99,9 +97,9 @@ public:
    int OnRBRunning            (MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnUseSequence          (MM::PropertyBase* pProp, MM::ActionType eAct);
    // others
-   int OnVector				  (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnTTLin				  (MM::PropertyBase* pProp, MM::ActionType eAct);
-   int OnTTLout			      (MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnVector(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnTTLin(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnTTLout(MM::PropertyBase* pProp, MM::ActionType eAct);
 
 private:
     int OnSaveJoystickSettings();
@@ -109,14 +107,12 @@ private:
     // Properties
     void CreateSingleAxisRiseTimeProperty();
 
-    std::string axisLetter_;
-   double unitMult_;
-   double stepSizeUm_;
-   bool ring_buffer_supported_;
-   long ring_buffer_capacity_;
-   bool ttl_trigger_supported_;
-   bool ttl_trigger_enabled_;
-   std::vector<double> sequence_;
+    std::string axisLetter_ = g_EmptyAxisLetterStr; // value determined by extended name
+    double unitMult_ = g_StageDefaultUnitMult; // later will try to read actual setting
+    double stepSizeUm_ = g_StageMinStepSize; // we'll use 1 nm as our smallest possible step size, this is somewhat arbitrary and doesn't change during the program
+    long ring_buffer_capacity_ = 0;
+    bool ring_buffer_supported_ = false;
+    bool ttl_trigger_supported_ = false;
+    bool ttl_trigger_enabled_ = false;
+    std::vector<double> sequence_{};
 };
-
-#endif // ASILENS_H

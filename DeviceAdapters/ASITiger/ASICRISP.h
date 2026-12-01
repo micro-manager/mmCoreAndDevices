@@ -20,16 +20,14 @@
 // AUTHOR:        Jon Daniels (jon@asiimaging.com) 09/2013
 //
 
-#ifndef ASICRISP_H
-#define ASICRISP_H
+#pragma once
 
-#include "ASIPeripheralBase.h"
+#include "ASIDevice.h"
 #include "MMDevice.h"
 #include "DeviceBase.h"
 #include <optional>
 #include <string>
 #include <string_view>
-
 
 // The serial command set for a device property.
 struct Command {
@@ -70,14 +68,13 @@ struct CommandTable {
 
 // ASI CRISP Autofocus Device
 // Documentation: https://asiimaging.com/docs/crisp_manual
-class CCRISP : public ASIPeripheralBase<CAutoFocusBase, CCRISP> {
+class CCRISP : public ASIDevice<CAutoFocusBase<CCRISP>> {
 public:
     explicit CCRISP(const char* name);
     ~CCRISP() = default;
 
     // MM Device API
     int Initialize();
-    bool Busy();
 
     // MM Autofocus API
     int SetContinuousFocusing(bool state);
@@ -98,14 +95,12 @@ public:
     int OnLEDIntensity(MM::PropertyBase* pProp, MM::ActionType eAct);
     int OnLoopGainMultiplier(MM::PropertyBase* pProp, MM::ActionType eAct);
     int OnNumAvg(MM::PropertyBase* pProp, MM::ActionType eAct);
-    int OnLogAmpAGC(MM::PropertyBase* pProp, MM::ActionType eAct);
     int OnNumSkips(MM::PropertyBase* pProp, MM::ActionType eAct);
     int OnInFocusRange(MM::PropertyBase* pProp, MM::ActionType eAct);
 
 private:
     int UpdateFocusState();
     int SetFocusState(const std::string& focusState);
-    int ForceSetFocusState(const std::string& focusState);
 
     CommandTable BuildCommandTable(std::string_view cardAddress) const;
     void LogFirmwareSupport(const bool hasLockQueries, const bool hasExShortcut) const;
@@ -127,13 +122,11 @@ private:
     void CreateSetLogAmpAGCProperty();
     void CreateSetLockOffsetProperty();
 
-    std::string axisLetter_;
-    std::string focusState_;
-    long waitAfterLock_;
+    std::string axisLetter_ = g_EmptyAxisLetterStr; // value determined by extended name
+    std::string focusState_ = g_CRISP_Unknown; // will read actual focus state
+    long waitAfterLock_ = 1000;
 
     // The CommandTable is created in Initialize() once we know the card address and firmware version.
     // std::optional allows the table to be late-initialized while keeping its members const for immutability.
-    std::optional<CommandTable> commands_;
+    std::optional<CommandTable> commands_{};
 };
-
-#endif // ASICRISP_H

@@ -35,6 +35,9 @@
 #include <map>
 #include <algorithm>
 
+#define WIN32_LEAN_AND_MEAN
+#include <Windows.h>
+
 //////////////////////////////////////////////////////////////////////////////
 // Error codes
 //
@@ -157,7 +160,6 @@ private:
 	long cameraXSize_;
 	long cameraYSize_;
    double cam_T_;
-	std::string triggerDevice_;
 
    bool stopOnOverflow_;
 

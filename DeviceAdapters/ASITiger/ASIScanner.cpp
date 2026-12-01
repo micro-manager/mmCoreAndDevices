@@ -19,8 +19,6 @@
 //
 // AUTHOR:        Jon Daniels (jon@asiimaging.com) 09/2013
 //
-// BASED ON:      MicroPoint.cpp and others
-//
 
 #include "ASIScanner.h"
 #include "ASITiger.h"
@@ -29,68 +27,42 @@
 #include "DeviceUtils.h"
 #include "DeviceBase.h"
 #include "MMDevice.h"
-#include <iostream>
 #include <cmath>
 #include <sstream>
 #include <string>
 
-// as of mid-2017 assume that have only single (two-axis) mmTarget device per Tiger card
+namespace {
 
-///////////////////////////////////////////////////////////////////////////////
-// CScanner
-//
-CScanner::CScanner(const char* name) :
-   ASIPeripheralBase< ::CGalvoBase, CScanner >(name),
-   axisLetterX_(g_EmptyAxisLetterStr),    // value determined by extended name
-   axisLetterY_(g_EmptyAxisLetterStr),    // value determined by extended name
-   unitMultX_(g_ScannerDefaultUnitMult),  // later will try to read actual setting
-   unitMultY_(g_ScannerDefaultUnitMult),  // later will try to read actual setting
-   upperLimitX_(0),   // later will try to read actual setting
-   upperLimitY_(0),   // later will try to read actual setting
-   lowerLimitX_(0),   // later will try to read actual setting
-   lowerLimitY_(0),   // later will try to read actual setting
-   shutterX_(0), // home position, used to turn beam off
-   shutterY_(0), // home position, used to turn beam off
-   lastX_(0),    // cached position before blanking, used for SetIlluminationState
-   lastY_(0),    // cached position before blanking, used for SetIlluminationState
-   illuminationState_(true),
-   saStateX_(),
-   saStateY_(),
-   polygonRepetitions_(0),
-   ring_buffer_supported_(false),
-   laser_side_(0),   // will be set to 1 or 2 if used
-   laserTTLenabled_(false),
-   mmTarget_(false),
-   mmFastCircles_(false),
-   laserTriggerPLogic_(false),
-   targetExposure_(0),
-   targetSettling_(5),
-   axisIndexX_(0),
-   axisIndexY_(1),
-   fastCirclesOn_(false),
-   dac4ch_(false),
-   signalDAC_(false)
-{
-
-   // initialize these structs
-   saStateX_.mode = -1;
-   saStateX_.pattern = -1;
-   saStateY_.mode = -1;
-   saStateY_.pattern = -1;
-
-   if (IsExtendedName(name))  // only set up these properties if we have the required information in the name
-   {
-      axisLetterX_ = GetAxisLetterFromExtName(name);
-      CreateProperty(g_AxisLetterXPropertyName, axisLetterX_.c_str(), MM::String, true);
-      axisLetterY_ = GetAxisLetterFromExtName(name,1);
-      CreateProperty(g_AxisLetterYPropertyName, axisLetterY_.c_str(), MM::String, true);
+// Returns 0 if d1 and d2 differ by at most precision,
+// otherwise -1 if d1 < d2 or 1 if d1 > d2.
+int CompareDoubles(const double d1, const double d2, const double precision = 1e-6) {
+   if (std::fabs(d1 - d2) <= std::fabs(precision)) {
+      return 0;
    }
+   return (d1 < d2) ? -1 : 1;
 }
 
-int CScanner::Initialize()
-{
-   // call generic Initialize first, this gets hub
-   RETURN_ON_MM_ERROR( PeripheralInitialize() );
+} // namespace
+
+// Assumes each Tiger card has at most one two-axis Scanner device using the
+// MM_TARGET (phototargeting) firmware module (as of mid-2017).
+
+CScanner::CScanner(const char* name) :
+    ASIDevice<CGalvoBase<CScanner>>(name) {
+    // only set up these properties if we have the required information in the name
+    if (IsExtendedName(name)) {
+        axisLetterX_ = GetAxisLetterFromExtName(name);
+        CreateProperty(g_AxisLetterXPropertyName, axisLetterX_.c_str(), MM::String, true);
+        axisLetterY_ = GetAxisLetterFromExtName(name, 1);
+        CreateProperty(g_AxisLetterYPropertyName, axisLetterY_.c_str(), MM::String, true);
+    }
+}
+
+int CScanner::Initialize() {
+    // call generic Initialize first, this gets hub
+    if (const int status = PeripheralInitialize(); status != DEVICE_OK) {
+        return status;
+    }
 
    // read the unit multiplier for X and Y axes
    // ASI's unit multiplier is how many units per degree rotation for the micromirror card
@@ -372,33 +344,33 @@ int CScanner::Initialize()
       dac4ch_ = true;
       if (hub_->IsDefinePresent(build, "SIGNAL_DAC"))
       {
-	signalDAC_ = true;
-	// add output mode property, for SIGNAL_DAC a restart is required and use PR instead of PM
-	// but the list of modules is exactly the same as with the generic DAC_4CH.      
-	pAct = new CPropertyAction (this, &CScanner::OnOutputMode);
-	CreateProperty(g_DACModePropertyName, "0", MM::String, false, pAct);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_0);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_1);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_2);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_4);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_5);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_6);
-	AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_7);
-	UpdateProperty(g_DACModePropertyName);
+    signalDAC_ = true;
+    // add output mode property, for SIGNAL_DAC a restart is required and use PR instead of PM
+    // but the list of modules is exactly the same as with the generic DAC_4CH.      
+    pAct = new CPropertyAction (this, &CScanner::OnOutputMode);
+    CreateProperty(g_DACModePropertyName, "0", MM::String, false, pAct);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_0);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_1);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_2);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_4);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_5);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_6);
+    AddAllowedValue(g_DACModePropertyName, g_DACOutputMode_7);
+    UpdateProperty(g_DACModePropertyName);
       }
       else
       {
-	// add output mode property
+    // add output mode property
         pAct = new CPropertyAction (this, &CScanner::OnOutputMode);
-	CreateProperty(g_ScannerOutputModePropertyName, "0", MM::String, false, pAct);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_0);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_1);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_2);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_4);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_5);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_6);
-	AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_7);
-	UpdateProperty(g_ScannerOutputModePropertyName);
+    CreateProperty(g_ScannerOutputModePropertyName, "0", MM::String, false, pAct);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_0);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_1);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_2);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_4);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_5);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_6);
+    AddAllowedValue(g_ScannerOutputModePropertyName, g_DACOutputMode_7);
+    UpdateProperty(g_ScannerOutputModePropertyName);
       }
    }
    else  // original MEMS scanner firmware
@@ -555,9 +527,9 @@ int CScanner::Initialize()
       }
 
       if (FirmwareVersionAtLeast(3.14)) {
-	// in 3.50 added bit 7 of SPIM mode for smooth slice (e.g. constant galvo scan for scope)
+    // in 3.50 added bit 7 of SPIM mode for smooth slice (e.g. constant galvo scan for scope)
         pAct = new CPropertyAction (this, &CScanner::OnSPIMSmoothSliceEnable);
-	CreateProperty(g_SPIMSmoothSliceEnable, g_NoState, MM::String, false, pAct);
+    CreateProperty(g_SPIMSmoothSliceEnable, g_NoState, MM::String, false, pAct);
         AddAllowedValue(g_SPIMSmoothSliceEnable, g_YesState);
         AddAllowedValue(g_SPIMSmoothSliceEnable, g_NoState);
         UpdateProperty(g_SPIMSmoothSliceEnable);
@@ -685,11 +657,6 @@ int CScanner::Initialize()
    return DEVICE_OK;
 }
 
-bool CScanner::Busy()
-{
-   return false;
-}
-
 // will not change the position of an axis unless single-axis functions are inactive
 // also will not change the position if the beam is turned off, but it will change the
 // cached positions that are used when the beam is turned back on
@@ -718,14 +685,14 @@ int CScanner::SetPosition(double x, double y)
       // except don't do anything if we are setting position to blanking position
       // this way we can update just one of the two cached positions by passing
       // the other axis as the corresponding blanking position
-      if (double_cmp(x, shutterX_) != 0
-            && double_cmp(x, upperLimitX_) < 0
-            && double_cmp(x, lowerLimitX_) > 0) {
+      if (CompareDoubles(x, shutterX_) != 0
+            && CompareDoubles(x, upperLimitX_) < 0
+            && CompareDoubles(x, lowerLimitX_) > 0) {
          lastX_ = x;
       }
-      if (double_cmp(y, shutterY_) != 0
-            && double_cmp(y, upperLimitY_) < 0
-            && double_cmp(y, lowerLimitY_) > 0) {
+      if (CompareDoubles(y, shutterY_) != 0
+            && CompareDoubles(y, upperLimitY_) < 0
+            && CompareDoubles(y, lowerLimitY_) > 0) {
          lastY_ = y;
       }
    }
@@ -950,11 +917,10 @@ int CScanner::LoadPolygons()
       std::ostringstream command;
       command << addressChar_ << "RM X=0";
       RETURN_ON_MM_ERROR ( hub_->QueryCommandVerify(command.str(), ":A") );
-      for (int i=0; i< (int) polygons_.size(); ++i)
-      {
+      for (const auto& point : polygons_) {
          command.str("");
-         command << "LD " << axisLetterX_ << "=" << polygons_[i].first*unitMultX_
-               << " " << axisLetterY_ << "=" << polygons_[i].second*unitMultY_;
+         command << "LD " << axisLetterX_ << "=" << point.first*unitMultX_
+               << " " << axisLetterY_ << "=" << point.second*unitMultY_;
          RETURN_ON_MM_ERROR ( hub_->QueryCommandVerify(command.str(), ":A") );
       }
       if (!mmTarget_)
@@ -993,7 +959,7 @@ int CScanner::RunPolygons()
 
       // trigger ring buffer requested number of times, sleeping until done
       // TODO support specified # of repeats in firmware directly
-      for (int j=0; j<polygonRepetitions_; ++j) {
+      for (int i = 0; i < polygonRepetitions_; ++i) {
          RETURN_ON_MM_ERROR ( SetProperty(g_RB_TriggerPropertyName, g_DoItState) );
          bool done = false;
          do {
@@ -1021,9 +987,14 @@ int CScanner::RunPolygons()
       // no HW support via ring buffer => have to repeatedly call PointAndFire
       // ideally targetExposure_ will have been set by a call to SetSpotInterval before this
       // so that PointAndFire doesn't have to change/restore the exposure or "on" time
-      for (int j=0; j<polygonRepetitions_; ++j)
-         for (int i=0; i< (int) polygons_.size(); ++i)
-            PointAndFire(polygons_[i].first,polygons_[i].second, targetExposure_*1000);
+      for (int i = 0; i < polygonRepetitions_; ++i) {
+         for (const auto& point : polygons_) {
+            if (const int status = PointAndFire(point.first, point.second, targetExposure_*1000.0);
+                status != DEVICE_OK) {
+               return status;
+            }
+         }
+      }
    }
    return DEVICE_OK;
 }
@@ -1308,7 +1279,7 @@ int CScanner::OnOutputMode(MM::PropertyBase* pProp, MM::ActionType eAct)
       }
       else
       {
-	  command << "PM " << axisLetterX_ << "?";
+      command << "PM " << axisLetterX_ << "?";
       }
       response << axisLetterX_ << "=";
       RETURN_ON_MM_ERROR ( hub_->QueryCommandVerify(command.str(), response.str()));
@@ -1353,7 +1324,7 @@ int CScanner::OnOutputMode(MM::PropertyBase* pProp, MM::ActionType eAct)
       }
       else
       {
-	  command << "PM " << axisLetterX_ << "=" << tmp << " " << axisLetterY_ << "=" << tmp;
+      command << "PM " << axisLetterX_ << "=" << tmp << " " << axisLetterY_ << "=" << tmp;
       }
       RETURN_ON_MM_ERROR ( hub_->QueryCommandVerify(command.str(), ":A") );
    }
@@ -1795,7 +1766,7 @@ int CScanner::OnSAPatternX(MM::PropertyBase* pProp, MM::ActionType eAct)
          case 0: success = pProp->Set(g_SAPattern_0); break;
          case 1: success = pProp->Set(g_SAPattern_1); break;
          case 2: success = pProp->Set(g_SAPattern_2); break;
-		 case 3: success = pProp->Set(g_SAPattern_3); break;
+         case 3: success = pProp->Set(g_SAPattern_3); break;
          case 4: success = pProp->Set(g_SAPattern_4); break;
          default:success = 0;                      break;
       }
@@ -1837,7 +1808,7 @@ int CScanner::OnSAAmplitudeY(MM::PropertyBase* pProp, MM::ActionType eAct)
       response << ":A " << axisLetterY_ << "=";
       RETURN_ON_MM_ERROR( hub_->QueryCommandVerify(command.str(), response.str()));
       RETURN_ON_MM_ERROR( hub_->ParseAnswerAfterEquals(tmp) );
-      tmp = tmp/unitMultX_;
+      tmp = tmp/unitMultY_;
       if (!pProp->Set(tmp))
          return DEVICE_INVALID_PROPERTY_VALUE;
    }
@@ -1862,7 +1833,7 @@ int CScanner::OnSAOffsetY(MM::PropertyBase* pProp, MM::ActionType eAct)
       response << ":A " << axisLetterY_ << "=";
       RETURN_ON_MM_ERROR( hub_->QueryCommandVerify(command.str(), response.str()));
       RETURN_ON_MM_ERROR( hub_->ParseAnswerAfterEquals(tmp) );
-      tmp = tmp/unitMultX_;
+      tmp = tmp/unitMultY_;
       if (!pProp->Set(tmp))
          return DEVICE_INVALID_PROPERTY_VALUE;
    }
@@ -1970,7 +1941,7 @@ int CScanner::OnSAPatternY(MM::PropertyBase* pProp, MM::ActionType eAct)
          case 2: success = pProp->Set(g_SAPattern_2); break;
          case 3: success = pProp->Set(g_SAPattern_3); break;
          case 4: success = pProp->Set(g_SAPattern_4); break;
-		 default:success = 0;                      break;
+         default:success = 0;                      break;
       }
       if (!success)
          return DEVICE_INVALID_PROPERTY_VALUE;

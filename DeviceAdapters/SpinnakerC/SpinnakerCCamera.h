@@ -111,7 +111,7 @@ private:
    spinError getEnumSymbolic(spinNodeHandle hNode, std::string& symbolic) const;
    spinError setEnumByName(spinNodeHandle hNode, const char* symbolic) const;
    spinError getEnumSymbolics(spinNodeHandle hNode, std::vector<std::string>& symbolics) const;
-   spinError getEnumIntValue(spinNodeHandle hNode, int64_t& value) const;
+   spinError getEnumEnumValue(spinNodeHandle hNode, int64_t& value) const;
    spinError getFloatValue(spinNodeHandle hNode, double& value) const;
    spinError setFloatValue(spinNodeHandle hNode, double value) const;
    spinError getIntValue(spinNodeHandle hNode, int64_t& value) const;
@@ -143,7 +143,7 @@ private:
    void RGBtoBGRA(uint8_t* data, size_t imageBuffLength);
 
    int64_t getPixelFormatEnumValue() const;
-   int64_t getPixelSizeEnumValue() const;
+   int getPixelSizeBits() const;   // bits-per-pixel from PixelSize symbolic, or -1
 
    std::string m_deviceName;
    std::string m_serialNumber;
