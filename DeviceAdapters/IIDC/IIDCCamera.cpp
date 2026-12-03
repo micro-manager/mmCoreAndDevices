@@ -26,17 +26,10 @@
 #include "IIDCVideoMode.h"
 
 #include <boost/bind/bind.hpp>
+#include <boost/chrono.hpp>
 #include <boost/lexical_cast.hpp>
-
-#include <boost/version.hpp>
-#if BOOST_VERSION / 100 == 1048
-   // In Boost 1.48, the boost::move provided by Boost.Move and Boost.Thread
-   // collide. Avoid including Boost.Move header so that we use the
-   // Boost.Thread version.
-   // See also: https://github.com/libcoin/libcoin/issues/47
-#else
-#  include <boost/move/move.hpp>
-#endif
+#include <boost/move/move.hpp>
+#include <boost/thread.hpp>
 
 #include <algorithm>
 #include <set>
@@ -88,6 +81,9 @@ Camera::Camera(boost::shared_ptr<Interface> context, uint64_t guid, int unit)
    // that we are not using Juju.
    // Note that dc1394_reset_bus() is not available on Windows and OS X.
    dc1394_reset_bus(libdc1394camera_);
+
+   // Apparently the juju stack bus reset takes a moment to settle.
+   boost::this_thread::sleep(boost::posix_time::milliseconds(1000));
 #endif
 
    dc1394error_t err;
