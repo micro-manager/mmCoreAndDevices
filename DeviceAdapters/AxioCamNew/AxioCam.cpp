@@ -1,3 +1,5 @@
+// Code written by Megan Qianhong Loh
+
 #include "AxioCam.h"
 
 #include <algorithm>
