@@ -7012,8 +7012,8 @@ void CMMCore::setGalvoPosition(const char* galvoLabel, double x, double y) MMCOR
  * Get the Galvo x,y position
  *
  * @param galvoLabel  the galvo device label
- * @param x_stage     receives the x position, in the device's native units
- * @param y_stage     receives the y position, in the device's native units
+ * @param xPos        receives the x position, in the device's native units
+ * @param yPos        receives the y position, in the device's native units
  */
 void CMMCore::getGalvoPosition(const char* galvoLabel, double &xPos, double &yPos) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7320,7 +7320,7 @@ bool CMMCore::pressurePumpRequiresCalibration(const char* pumpLabel) MMCORE_LEGA
 /**
 * Gets the pressure of the pump in kPa
 *
-* @param pumplabel  the pressure pump device label
+* @param pumpLabel  the pressure pump device label
 */
 double CMMCore::getPumpPressureKPa(const char* pumpLabel) MMCORE_LEGACY_THROW(CMMError)
 {
@@ -7342,7 +7342,7 @@ double CMMCore::getPumpPressureKPa(const char* pumpLabel) MMCORE_LEGACY_THROW(CM
 /**
 * Sets the pressure of the pump in kPa
 *
-* @param pumplabel  the pressure pump device label
+* @param pumpLabel  the pressure pump device label
 * @param pressure   the pressure in kPa
 */
 void CMMCore::setPumpPressureKPa(const char* pumpLabel, double pressure) MMCORE_LEGACY_THROW(CMMError)
@@ -7549,7 +7549,7 @@ double CMMCore::getPumpMaxVolume(const char* pumpLabel) MMCORE_LEGACY_THROW(CMME
 * Sets the flowrate of the pump in uL per second
 *
 * @param pumpLabel  the volumetric pump device label
-* @param volume     the flow rate in uL per second
+* @param flowrate   the flow rate in uL per second
 */
 void CMMCore::setPumpFlowrate(const char* pumpLabel, double flowrate) MMCORE_LEGACY_THROW(CMMError)
 {
