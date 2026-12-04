@@ -14,6 +14,7 @@ noinst_HEADERS = \
 	CameraImageMetadata.h \
 	MMDevice.h \
 	MMDeviceConstants.h \
+	MMFromChars.h \
 	ModuleInterface.h \
 	Property.h \
 	RegisteredDeviceCollection.h
