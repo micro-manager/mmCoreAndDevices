@@ -294,7 +294,12 @@ CoreCallback::BuildSequenceImageMetadata(const MM::Device* caller,
 
       auto cameraLabel = md.GetTag(MM::g_Keyword_Metadata_CameraLabel);
       assert(cameraLabel.has_value());
-      long& counter = imageNumbers_[std::string(*cameraLabel)];
+      const std::string label(*cameraLabel);
+      const std::string indexKey =
+         label + '-' + MM::g_Keyword_CameraChannelIndex;
+      const std::string channelIndex(
+         md.GetTag(indexKey.c_str()).value_or("0"));
+      long& counter = imageNumbers_[{label, channelIndex}];
       md.AddTag(MM::g_Keyword_Metadata_ImageNumber,
          CDeviceUtils::ConvertToString(counter));
       ++counter;

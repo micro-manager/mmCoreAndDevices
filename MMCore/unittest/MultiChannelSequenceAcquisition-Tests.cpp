@@ -295,12 +295,13 @@ TEST_CASE("Sequence acquisition with 2-channel composite camera tags each "
       const char* cameraLabel;
       const char* channelName;
       const char* channelIndex;
+      const char* imageNumber;
    };
    const Expected expected[] = {
-      {"p0", "p0", "0"},
-      {"p1", "p1", "1"},
-      {"p0", "p0", "0"},
-      {"p1", "p1", "1"},
+      {"p0", "p0", "0", "0"},
+      {"p1", "p1", "1", "0"},
+      {"p0", "p0", "0", "1"},
+      {"p1", "p1", "1", "1"},
    };
    for (const auto& e : expected) {
       Metadata md;
@@ -311,6 +312,8 @@ TEST_CASE("Sequence acquisition with 2-channel composite camera tags each "
             e.channelName);
       CHECK(md.GetSingleTag("composite-CameraChannelIndex").GetValue() ==
             e.channelIndex);
+      CHECK(md.GetSingleTag(MM::g_Keyword_Metadata_ImageNumber).GetValue() ==
+            e.imageNumber);
    }
 }
 
@@ -573,12 +576,13 @@ TEST_CASE("Sequence acquisition with 2-channel intrinsic camera tags each "
    struct Expected {
       const char* channelName;
       const char* channelIndex;
+      const char* imageNumber;
    };
    const Expected expected[] = {
-      {"chA", "0"},
-      {"chB", "1"},
-      {"chA", "0"},
-      {"chB", "1"},
+      {"chA", "0", "0"},
+      {"chB", "1", "0"},
+      {"chA", "0", "1"},
+      {"chB", "1", "1"},
    };
    for (const auto& e : expected) {
       Metadata md;
@@ -593,6 +597,31 @@ TEST_CASE("Sequence acquisition with 2-channel intrinsic camera tags each "
             e.channelName);
       CHECK(md.GetSingleTag("intrinsic-CameraChannelIndex").GetValue() ==
             e.channelIndex);
+      CHECK(md.GetSingleTag(MM::g_Keyword_Metadata_ImageNumber).GetValue() ==
+            e.imageNumber);
+   }
+}
+
+TEST_CASE("Intrinsic multi-channel camera ImageNumber counts each channel "
+          "independently",
+          "[MultiChannelSequenceAcquisition]") {
+   MockIntrinsicMultiChannelCamera cam({"chA", "chB"});
+   MockAdapterWithDevices adapter{{"intrinsic", &cam}};
+   CMMCore c;
+   adapter.LoadIntoCore(c);
+   c.setCameraDevice("intrinsic");
+
+   c.startSequenceAcquisition(5, 0.0, true);
+   for (unsigned channel : {0u, 0u, 1u, 0u, 1u}) {
+      REQUIRE(cam.InsertTestImage(channel) == DEVICE_OK);
+   }
+   c.stopSequenceAcquisition();
+
+   for (const char* imageNumber : {"0", "1", "0", "2", "1"}) {
+      Metadata md;
+      c.popNextImageMD(md);
+      CHECK(md.GetSingleTag(MM::g_Keyword_Metadata_ImageNumber).GetValue() ==
+            imageNumber);
    }
 }
 
