@@ -34,6 +34,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <utility>
 
 namespace mmcore {
 namespace internal {
@@ -121,8 +122,8 @@ public:
    void GetLoadedDeviceOfType(const MM::Device* caller, MM::DeviceType devType,
          char* deviceName, const unsigned int deviceIterator);
 
-   // Reset per-acquisition image-metadata state: per-camera ImageNumber
-   // counters and the ElapsedTime-ms reference point.
+   // Reset per-acquisition image-metadata state: per-camera-channel
+   // ImageNumber counters and the ElapsedTime-ms reference point.
    void ResetImageInsertionState();
 
 private:
@@ -134,7 +135,8 @@ private:
 
    // Guards imageNumbers_ and startTime_.
    std::mutex imageInsertionStateMutex_;
-   std::map<std::string, long> imageNumbers_;
+   // Key: (camera label, camera channel index)
+   std::map<std::pair<std::string, std::string>, long> imageNumbers_;
    std::chrono::time_point<std::chrono::steady_clock> startTime_;
 
    void AddCameraMetadata(const MM::Device* caller, SerializedMetadata& md);
