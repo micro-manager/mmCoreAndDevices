@@ -66,7 +66,7 @@
       <SubSystem>Windows</SubSystem>
       <DataExecutionPrevention>
       </DataExecutionPrevention>
-      <AdditionalDependencies>$(MM_3RDPARTYPRIVATE)\Zeiss\AxioCam\axiocam_ng_sdk_3.13_9\AxiocamSDK\api\lib\axcam64s.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>$(MM_3RDPARTYPRIVATE)\Zeiss\AxioCam\axiocam_ng_sdk_3.13_9\AxiocamSDK\api\lib\axcam64.lib;%(AdditionalDependencies)</AdditionalDependencies>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
