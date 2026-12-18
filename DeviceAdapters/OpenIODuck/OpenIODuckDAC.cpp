@@ -27,6 +27,7 @@
 #include <cmath>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -50,6 +51,10 @@ namespace
 
    const char* g_PropVoltRange = "Voltage Range";
    const char* g_PropVolts = "Volts";
+   const char* g_PropSequence = "Sequence";
+   const char* g_PropSequenceEdge = "Sequence Trigger Edge";
+   const char* g_PropBlanking = "Blanking";
+   const char* g_PropBlankOn = "Blank On";
    const double g_MaxDACCode = 65535.0;
 }
 
@@ -62,7 +67,13 @@ COpenIODuckDAC::COpenIODuckDAC(int dacNr) :
    rangeIdx_(g_DefaultVoltRange),
    volts_(0.0),
    minV_(g_VoltRanges[g_DefaultVoltRange].minV),
-   maxV_(g_VoltRanges[g_DefaultVoltRange].maxV)
+   maxV_(g_VoltRanges[g_DefaultVoltRange].maxV),
+   canSequence_(false),
+   maxSequenceLength_(0),
+   sequenceOn_(false),
+   sequenceTransitionOnRising_(true),
+   blanking_(false),
+   blankOnLow_(true)
 {
    InitializeDefaultErrorMessages();
    SetErrorText(ERR_NO_PORT_SET, "Hub device not found or not initialized");
@@ -102,6 +113,21 @@ int COpenIODuckDAC::Initialize()
    minV_ = g_VoltRanges[rangeIdx_].minV;
    maxV_ = g_VoltRanges[rangeIdx_].maxV;
 
+   canSequence_ = pHub_->SupportsSequencing();
+   maxSequenceLength_ = canSequence_ ? pHub_->GetMaxDacSequence() : 0;
+   if (canSequence_)
+   {
+      // The device may still be sequencing or blanking from a previous session
+      std::ostringstream stopCmd;
+      stopCmd << "@StopDacSequence:" << dacNr_;
+      int nRet = pHub_->SendAndReceive(stopCmd.str());
+      if (nRet != DEVICE_OK)
+         return nRet;
+      nRet = SendBlankingCommand();
+      if (nRet != DEVICE_OK)
+         return nRet;
+   }
+
    // Setting the span also sets the output of this channel to 0V
    std::ostringstream os;
    os << "@SetDacSpan:" << dacNr_ << ":" << g_VoltRanges[rangeIdx_].spanName;
@@ -124,6 +150,37 @@ int COpenIODuckDAC::Initialize()
    ret = SetPropertyLimits(g_PropVolts, minV_, maxV_);
    if (ret != DEVICE_OK)
       return ret;
+
+   if (canSequence_)
+   {
+      pAct = new CPropertyAction(this, &COpenIODuckDAC::OnSequence);
+      ret = CreateProperty(g_PropSequence, g_Off, MM::String, false, pAct);
+      if (ret != DEVICE_OK)
+         return ret;
+      AddAllowedValue(g_PropSequence, g_On);
+      AddAllowedValue(g_PropSequence, g_Off);
+
+      pAct = new CPropertyAction(this, &COpenIODuckDAC::OnSequenceTriggerDirection);
+      ret = CreateProperty(g_PropSequenceEdge, g_Rising, MM::String, false, pAct);
+      if (ret != DEVICE_OK)
+         return ret;
+      AddAllowedValue(g_PropSequenceEdge, g_Falling);
+      AddAllowedValue(g_PropSequenceEdge, g_Rising);
+
+      pAct = new CPropertyAction(this, &COpenIODuckDAC::OnBlanking);
+      ret = CreateProperty(g_PropBlanking, g_Off, MM::String, false, pAct);
+      if (ret != DEVICE_OK)
+         return ret;
+      AddAllowedValue(g_PropBlanking, g_Off);
+      AddAllowedValue(g_PropBlanking, g_On);
+
+      pAct = new CPropertyAction(this, &COpenIODuckDAC::OnBlankingTriggerDirection);
+      ret = CreateProperty(g_PropBlankOn, g_Low, MM::String, false, pAct);
+      if (ret != DEVICE_OK)
+         return ret;
+      AddAllowedValue(g_PropBlankOn, g_Low);
+      AddAllowedValue(g_PropBlankOn, g_High);
+   }
 
    initialized_ = true;
    return DEVICE_OK;
@@ -152,11 +209,11 @@ int COpenIODuckDAC::SetSignal(double volts)
 }
 
 /**
- * Converts the voltage to a DAC code and sends it to the device.
+ * Converts a voltage to a DAC code for the current voltage range.
  * The firmware can also convert volts to codes, but does not check for
  * values that are out of range, so do the conversion here.
  */
-int COpenIODuckDAC::WriteSignal(double volts)
+long COpenIODuckDAC::VoltsToCode(double volts) const
 {
    if (volts < minV_)
       volts = minV_;
@@ -168,10 +225,14 @@ int COpenIODuckDAC::WriteSignal(double volts)
       code = 0;
    if (code > (long) g_MaxDACCode)
       code = (long) g_MaxDACCode;
+   return code;
+}
 
+int COpenIODuckDAC::WriteSignal(double volts)
+{
    // Load the value into the DAC
    std::ostringstream os;
-   os << "@SetDacChannel:" << dacNr_ << ":" << code;
+   os << "@SetDacChannel:" << dacNr_ << ":" << VoltsToCode(volts);
    int ret = pHub_->SendAndReceive(os.str());
    if (ret != DEVICE_OK)
       return ret;
@@ -206,6 +267,181 @@ int COpenIODuckDAC::OnVolts(MM::PropertyBase* pProp, MM::ActionType eAct)
       double volts;
       pProp->Get(volts);
       return SetSignal(volts);
+   }
+   else if (eAct == MM::IsSequenceable)
+   {
+      if (canSequence_ && sequenceOn_)
+         pProp->SetSequenceable(maxSequenceLength_);
+      else
+         pProp->SetSequenceable(0);
+   }
+   else if (eAct == MM::AfterLoadSequence)
+   {
+      if (!canSequence_)
+         return DEVICE_UNSUPPORTED_COMMAND;
+      std::vector<std::string> sequence = pProp->GetSequence();
+      if ((long) sequence.size() > maxSequenceLength_)
+         return DEVICE_SEQUENCE_TOO_LARGE;
+
+      sequence_.clear();
+      for (size_t i = 0; i < sequence.size(); i++)
+      {
+         std::istringstream is(sequence[i]);
+         double val;
+         is >> val;
+         if (is.fail())
+            return ERR_INVALID_VALUE;
+         sequence_.push_back(val);
+      }
+      return SendDASequence();
+   }
+   else if (eAct == MM::StartSequence)
+   {
+      return StartDASequence();
+   }
+   else if (eAct == MM::StopSequence)
+   {
+      return StopDASequence();
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckDAC::StartDASequence()
+{
+   if (!canSequence_)
+      return DEVICE_UNSUPPORTED_COMMAND;
+   std::ostringstream os;
+   os << "@StartDacSequence:" << dacNr_ << ":" << (sequenceTransitionOnRising_ ? 1 : 0);
+   return pHub_->SendAndReceive(os.str());
+}
+
+int COpenIODuckDAC::StopDASequence()
+{
+   if (!canSequence_)
+      return DEVICE_UNSUPPORTED_COMMAND;
+   std::ostringstream os;
+   os << "@StopDacSequence:" << dacNr_;
+   return pHub_->SendAndReceive(os.str());
+}
+
+int COpenIODuckDAC::SendDASequence()
+{
+   if (!canSequence_)
+      return DEVICE_UNSUPPORTED_COMMAND;
+   std::vector<long> codes;
+   for (size_t i = 0; i < sequence_.size(); i++)
+   {
+      codes.push_back(VoltsToCode(sequence_[i]));
+   }
+   std::ostringstream clearCmd;
+   clearCmd << "@ClearDacSequence:" << dacNr_;
+   std::ostringstream addCmd;
+   addCmd << "@AddDacSequence:" << dacNr_ << ":";
+   return pHub_->SendSequence(clearCmd.str(), addCmd.str(), codes);
+}
+
+int COpenIODuckDAC::ClearDASequence()
+{
+   if (!canSequence_)
+      return DEVICE_UNSUPPORTED_COMMAND;
+   sequence_.clear();
+   std::ostringstream os;
+   os << "@ClearDacSequence:" << dacNr_;
+   return pHub_->SendAndReceive(os.str());
+}
+
+int COpenIODuckDAC::AddToDASequence(double voltage)
+{
+   if (!canSequence_)
+      return DEVICE_UNSUPPORTED_COMMAND;
+   if ((long) sequence_.size() >= maxSequenceLength_)
+      return DEVICE_SEQUENCE_TOO_LARGE;
+   sequence_.push_back(voltage);
+   return DEVICE_OK;
+}
+
+/**
+ * level send to the device is the level of the trigger input at which
+ * the output is blanked (0V)
+ */
+int COpenIODuckDAC::SendBlankingCommand()
+{
+   std::ostringstream os;
+   os << "@SetDacBlanking:" << dacNr_ << ":" << (blanking_ ? 1 : 0) << ":" <<
+      (blankOnLow_ ? 0 : 1);
+   return pHub_->SendAndReceive(os.str());
+}
+
+int COpenIODuckDAC::OnSequence(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(sequenceOn_ ? g_On : g_Off);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      sequenceOn_ = (state == g_On);
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckDAC::OnSequenceTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(sequenceTransitionOnRising_ ? g_Rising : g_Falling);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string val;
+      pProp->Get(val);
+      sequenceTransitionOnRising_ = (val == g_Rising);
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckDAC::OnBlanking(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(blanking_ ? g_On : g_Off);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      bool previous = blanking_;
+      blanking_ = (state == g_On);
+      int ret = SendBlankingCommand();
+      if (ret != DEVICE_OK)
+      {
+         blanking_ = previous;
+         return ret;
+      }
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckDAC::OnBlankingTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(blankOnLow_ ? g_Low : g_High);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      bool previous = blankOnLow_;
+      blankOnLow_ = (state == g_Low);
+      int ret = SendBlankingCommand();
+      if (ret != DEVICE_OK)
+      {
+         blankOnLow_ = previous;
+         return ret;
+      }
    }
    return DEVICE_OK;
 }

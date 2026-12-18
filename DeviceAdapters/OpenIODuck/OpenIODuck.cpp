@@ -28,21 +28,44 @@
 #include <cstring>
 #include <cstdlib>
 #include <string>
+#include <sstream>
 
 const char* g_OpenIODuckHubName = "OpenIODuck-Hub";
 const char* g_OpenIODuckDACDeviceName = "IOD_DAC00";
 const char* g_OpenIODuckTTLDeviceName = "IOD_TTL1-10";
 const char* g_OpenIODuckInputDeviceName = "IOD_Input";
 const char* g_Off = "Off";
+const char* g_On = "On";
+const char* g_High = "High";
+const char* g_Low = "Low";
+const char* g_Rising = "Rising";
+const char* g_Falling = "Falling";
 
 namespace
 {
    const char* g_SerialTerminator = "\n";
    const char* g_AnswerTerminator = "\r\n";
-   const char* g_SoftwareVersion = "v1.0, 12/18/2026";
+   const char* g_SoftwareVersion = "v1.1, 12/18/2026";
    // Start of the reply to @GetVersion of firmware this adapter knows about
    const char* g_FirmwareId = "dac-io-board";
    const char* g_OK = "OK:";
+
+   /**
+    * Finds "key=<number>" in text.  Returns false when not found.
+    */
+   bool FindValue(const std::string& text, const std::string& key, long& value)
+   {
+      size_t idx = text.find(key + "=");
+      if (idx == std::string::npos)
+         return false;
+      const char* start = text.c_str() + idx + key.length() + 1;
+      char* end;
+      long v = strtol(start, &end, 10);
+      if (end == start)
+         return false;
+      value = v;
+      return true;
+   }
 
    // Length of the DAC device name without the two digits at the end
    size_t DACBaseNameLength() { return strlen(g_OpenIODuckDACDeviceName) - 2; }
@@ -114,7 +137,11 @@ MODULE_API void DeleteDevice(MM::Device* pDevice)
 ///////////////////////////////////////////////////////////////////////////////
 
 COpenIODuckHub::COpenIODuckHub() :
-   initialized_(false)
+   initialized_(false),
+   mmInterfaceVersion_(0),
+   maxTtlSequence_(0),
+   maxDacSequence_(0),
+   triggerInput_(1)
 {
    InitializeDefaultErrorMessages();
    SetErrorText(ERR_FIRMWARE_NOT_RECOGNIZED,
@@ -256,6 +283,27 @@ int COpenIODuckHub::Initialize()
    if (DEVICE_OK != ret)
       return ret;
 
+   // Find out if the firmware can do sequencing and blanking
+   ret = GetMMInfo();
+   if (DEVICE_OK != ret)
+      return ret;
+
+   ret = CreateIntegerProperty("MM Interface Version", mmInterfaceVersion_, true);
+   if (DEVICE_OK != ret)
+      return ret;
+
+   if (SupportsSequencing())
+   {
+      CPropertyAction* pActTrigger = new CPropertyAction(this, &COpenIODuckHub::OnTriggerInput);
+      ret = CreateIntegerProperty("Trigger Input", triggerInput_, false, pActTrigger);
+      if (DEVICE_OK != ret)
+         return ret;
+      for (int i = 1; i <= g_NrInputs; i++)
+      {
+         AddAllowedValue("Trigger Input", CDeviceUtils::ConvertToString(i));
+      }
+   }
+
    ret = CreateProperty("COM Port", port_.c_str(), MM::String, true);
    if (DEVICE_OK != ret)
       return ret;
@@ -307,6 +355,105 @@ int COpenIODuckHub::GetVersion(std::string& version)
       return ERR_FIRMWARE_NOT_RECOGNIZED;
    }
    version = answer.substr(idx);
+   return DEVICE_OK;
+}
+
+/**
+ * Asks the firmware which version of the sequencing/blanking interface it
+ * has.  Firmware without sequencing and blanking does not know the command
+ * and replies with an error, which is not an error for us.
+ */
+int COpenIODuckHub::GetMMInfo()
+{
+   mmInterfaceVersion_ = 0;
+   maxTtlSequence_ = 0;
+   maxDacSequence_ = 0;
+
+   std::string answer;
+   int ret = SendAndReceive("@GetMMInfo", answer);
+   if (ret == ERR_COMMUNICATION)
+   {
+      LogMessage("Firmware does not support sequencing and blanking", false);
+      return DEVICE_OK;
+   }
+   if (ret != DEVICE_OK)
+      return ret;
+
+   long version = 0;
+   long maxTtl = 0;
+   long maxDac = 0;
+   if (!FindValue(answer, "MMInterface", version) || version < 1 ||
+      !FindValue(answer, "MaxTtlSequence", maxTtl) ||
+      !FindValue(answer, "MaxDacSequence", maxDac))
+   {
+      LogMessage(("Could not interpret reply to @GetMMInfo: " + answer).c_str(), false);
+      return DEVICE_OK;
+   }
+   mmInterfaceVersion_ = (int) version;
+   maxTtlSequence_ = maxTtl;
+   maxDacSequence_ = maxDac;
+   long triggerInput = 1;
+   if (FindValue(answer, "TriggerInput", triggerInput) &&
+      triggerInput >= 1 && triggerInput <= g_NrInputs)
+   {
+      triggerInput_ = triggerInput;
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckHub::SendSequence(const std::string& clearCmd, const std::string& addCmd,
+   const std::vector<long>& values)
+{
+   int ret = SendAndReceive(clearCmd);
+   if (ret != DEVICE_OK)
+      return ret;
+
+   size_t i = 0;
+   while (i < values.size())
+   {
+      std::ostringstream os;
+      os << addCmd;
+      for (unsigned n = 0; n < g_SequenceChunkSize && i < values.size(); n++, i++)
+      {
+         if (n > 0)
+            os << ",";
+         os << values[i];
+      }
+      std::string answer;
+      ret = SendAndReceive(os.str(), answer);
+      if (ret != DEVICE_OK)
+         return ret;
+      // The firmware replies with the number of values it now has
+      long length = strtol(answer.c_str() + strlen(g_OK), 0, 10);
+      if (length != (long) i)
+      {
+         LogMessage(("Unexpected sequence length reported: " + answer).c_str(), false);
+         return ERR_COMMUNICATION;
+      }
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckHub::OnTriggerInput(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(triggerInput_);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      long input;
+      pProp->Get(input);
+      std::ostringstream os;
+      os << "@SetTriggerInput:" << input;
+      int ret = SendAndReceive(os.str());
+      if (ret != DEVICE_OK)
+      {
+         pProp->Set(triggerInput_); // revert
+         return ret;
+      }
+      triggerInput_ = input;
+   }
    return DEVICE_OK;
 }
 

@@ -34,6 +34,10 @@ namespace
       "The device reported an error or sent an unexpected reply. See the log for details";
    const char* g_NoHubText = "Hub device not found or not initialized";
    const char* g_PropDigitalInput = "DigitalInput";
+   const char* g_PropSequence = "Sequence";
+   const char* g_PropSequenceEdge = "Sequence Trigger Edge";
+   const char* g_PropBlanking = "Blanking";
+   const char* g_PropBlankOn = "Blank On";
 }
 
 
@@ -46,12 +50,19 @@ COpenIODuckTTL::COpenIODuckTTL() :
    initialized_(false),
    numPos_(1ul << g_NrTTLOutputs),
    gateOpen_(true),
-   curPos_(0)
+   curPos_(0),
+   canSequence_(false),
+   maxSequenceLength_(0),
+   sequenceOn_(false),
+   sequenceTransitionOnRising_(true),
+   blanking_(false),
+   blankOnLow_(true)
 {
    InitializeDefaultErrorMessages();
    SetErrorText(ERR_NO_PORT_SET, g_NoHubText);
    SetErrorText(ERR_COMMUNICATION, g_CommunicationErrorText);
    SetErrorText(ERR_UNKNOWN_POSITION, "Requested state is out of range");
+   SetErrorText(ERR_INVALID_VALUE, "Sequence contains a value that is out of range");
 }
 
 void COpenIODuckTTL::GetName(char* name) const
@@ -72,12 +83,57 @@ int COpenIODuckTTL::Initialize()
    pHub_->GetLabel(hubLabel);
    SetParentID(hubLabel); // for backward comp.
 
+   int nRet = DEVICE_OK;
+   canSequence_ = pHub_->SupportsSequencing();
+   maxSequenceLength_ = canSequence_ ? pHub_->GetMaxTtlSequence() : 0;
+   if (canSequence_)
+   {
+      // The device may still be sequencing or blanking from a previous session
+      nRet = pHub_->SendAndReceive("@StopTtlSequence");
+      if (nRet != DEVICE_OK)
+         return nRet;
+      nRet = SendBlankingCommand();
+      if (nRet != DEVICE_OK)
+         return nRet;
+   }
+
    // The firmware can not report the state of the outputs, so set all
    // outputs low to make sure we know what the state is.
    curPos_ = 0;
-   int nRet = SendStateCommand(curPos_);
+   nRet = SendStateCommand(curPos_);
    if (nRet != DEVICE_OK)
       return nRet;
+
+   if (canSequence_)
+   {
+      CPropertyAction* pActSeq = new CPropertyAction(this, &COpenIODuckTTL::OnSequence);
+      nRet = CreateProperty(g_PropSequence, g_Off, MM::String, false, pActSeq);
+      if (nRet != DEVICE_OK)
+         return nRet;
+      AddAllowedValue(g_PropSequence, g_On);
+      AddAllowedValue(g_PropSequence, g_Off);
+
+      pActSeq = new CPropertyAction(this, &COpenIODuckTTL::OnSequenceTriggerDirection);
+      nRet = CreateProperty(g_PropSequenceEdge, g_Rising, MM::String, false, pActSeq);
+      if (nRet != DEVICE_OK)
+         return nRet;
+      AddAllowedValue(g_PropSequenceEdge, g_Falling);
+      AddAllowedValue(g_PropSequenceEdge, g_Rising);
+
+      pActSeq = new CPropertyAction(this, &COpenIODuckTTL::OnBlanking);
+      nRet = CreateProperty(g_PropBlanking, g_Off, MM::String, false, pActSeq);
+      if (nRet != DEVICE_OK)
+         return nRet;
+      AddAllowedValue(g_PropBlanking, g_Off);
+      AddAllowedValue(g_PropBlanking, g_On);
+
+      pActSeq = new CPropertyAction(this, &COpenIODuckTTL::OnBlankingTriggerDirection);
+      nRet = CreateProperty(g_PropBlankOn, g_Low, MM::String, false, pActSeq);
+      if (nRet != DEVICE_OK)
+         return nRet;
+      AddAllowedValue(g_PropBlankOn, g_Low);
+      AddAllowedValue(g_PropBlankOn, g_High);
+   }
 
    CPropertyAction* pAct = new CPropertyAction(this, &COpenIODuckTTL::OnState);
    nRet = CreateProperty(MM::g_Keyword_State, "0", MM::Integer, false, pAct);
@@ -153,8 +209,129 @@ int COpenIODuckTTL::OnState(MM::PropertyBase* pProp, MM::ActionType eAct)
    }
    else if (eAct == MM::IsSequenceable)
    {
-      // Not supported by the current firmware
-      pProp->SetSequenceable(0);
+      // Only with firmware that supports sequences
+      if (canSequence_ && sequenceOn_)
+         pProp->SetSequenceable(maxSequenceLength_);
+      else
+         pProp->SetSequenceable(0);
+   }
+   else if (eAct == MM::AfterLoadSequence)
+   {
+      if (!canSequence_)
+         return DEVICE_UNSUPPORTED_COMMAND;
+      std::vector<std::string> sequence = pProp->GetSequence();
+      if ((long) sequence.size() > maxSequenceLength_)
+         return DEVICE_SEQUENCE_TOO_LARGE;
+
+      std::vector<long> values;
+      for (size_t i = 0; i < sequence.size(); i++)
+      {
+         std::istringstream is(sequence[i]);
+         long val = -1;
+         is >> val;
+         if (is.fail() || val < 0 || val >= (long) numPos_)
+            return ERR_INVALID_VALUE;
+         values.push_back(val);
+      }
+      return pHub_->SendSequence("@ClearTtlSequence", "@AddTtlSequence:", values);
+   }
+   else if (eAct == MM::StartSequence)
+   {
+      if (!canSequence_)
+         return DEVICE_UNSUPPORTED_COMMAND;
+      return pHub_->SendAndReceive(sequenceTransitionOnRising_ ?
+         "@StartTtlSequence:1" : "@StartTtlSequence:0");
+   }
+   else if (eAct == MM::StopSequence)
+   {
+      if (!canSequence_)
+         return DEVICE_UNSUPPORTED_COMMAND;
+      return pHub_->SendAndReceive("@StopTtlSequence");
+   }
+   return DEVICE_OK;
+}
+
+/**
+ * level send to the device is the level of the trigger input at which
+ * the outputs are blanked (low)
+ */
+int COpenIODuckTTL::SendBlankingCommand()
+{
+   std::ostringstream os;
+   os << "@SetTtlBlanking:" << (blanking_ ? 1 : 0) << ":" << (blankOnLow_ ? 0 : 1);
+   return pHub_->SendAndReceive(os.str());
+}
+
+int COpenIODuckTTL::OnSequence(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(sequenceOn_ ? g_On : g_Off);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      sequenceOn_ = (state == g_On);
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckTTL::OnSequenceTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(sequenceTransitionOnRising_ ? g_Rising : g_Falling);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string val;
+      pProp->Get(val);
+      sequenceTransitionOnRising_ = (val == g_Rising);
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckTTL::OnBlanking(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(blanking_ ? g_On : g_Off);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      bool previous = blanking_;
+      blanking_ = (state == g_On);
+      int ret = SendBlankingCommand();
+      if (ret != DEVICE_OK)
+      {
+         blanking_ = previous;
+         return ret;
+      }
+   }
+   return DEVICE_OK;
+}
+
+int COpenIODuckTTL::OnBlankingTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+   if (eAct == MM::BeforeGet)
+   {
+      pProp->Set(blankOnLow_ ? g_Low : g_High);
+   }
+   else if (eAct == MM::AfterSet)
+   {
+      std::string state;
+      pProp->Get(state);
+      bool previous = blankOnLow_;
+      blankOnLow_ = (state == g_Low);
+      int ret = SendBlankingCommand();
+      if (ret != DEVICE_OK)
+      {
+         blankOnLow_ = previous;
+         return ret;
+      }
    }
    return DEVICE_OK;
 }

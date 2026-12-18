@@ -45,10 +45,17 @@ extern const char* g_OpenIODuckDACDeviceName;   // ends in 2 digits that are rep
 extern const char* g_OpenIODuckTTLDeviceName;
 extern const char* g_OpenIODuckInputDeviceName;
 extern const char* g_Off;
+extern const char* g_On;
+extern const char* g_High;
+extern const char* g_Low;
+extern const char* g_Rising;
+extern const char* g_Falling;
 
 const int g_NrDACChannels = 8;
 const int g_NrTTLOutputs = 10;
 const int g_NrInputs = 6;
+// Number of values send to the device in a single command when uploading a sequence
+const unsigned g_SequenceChunkSize = 50;
 
 
 class COpenIODuckHub : public HubBase<COpenIODuckHub>
@@ -72,6 +79,23 @@ public:
    int OnCOMPort(MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnSendSerialCmd(MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnRecvSerialCmd(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnTriggerInput(MM::PropertyBase* pProp, MM::ActionType eAct);
+
+   /**
+    * Version of the sequencing/blanking interface of the firmware.
+    * 0: firmware has no sequencing and blanking
+    */
+   int GetMMInterfaceVersion() const { return mmInterfaceVersion_; }
+   bool SupportsSequencing() const { return mmInterfaceVersion_ >= 1; }
+   long GetMaxTtlSequence() const { return maxTtlSequence_; }
+   long GetMaxDacSequence() const { return maxDacSequence_; }
+
+   /**
+    * Uploads a sequence in several commands.  The values are appended
+    * (comma separated) to addCmd, which should end with a colon.
+    */
+   int SendSequence(const std::string& clearCmd, const std::string& addCmd,
+      const std::vector<long>& values);
 
    /**
     * Sends a command and reads the single line reply.
@@ -89,12 +113,17 @@ public:
 
 private:
    int GetVersion(std::string& version);
+   int GetMMInfo();
    int CheckAnswer(const std::string& cmd, const std::string& answer);
 
    std::string port_;
    std::string sendSerialCmd_;
    std::string recvSerialCmd_;
    bool initialized_;
+   int mmInterfaceVersion_;
+   long maxTtlSequence_;
+   long maxDacSequence_;
+   long triggerInput_;
 
    static MMThreadLock lock_;
 };
@@ -122,27 +151,33 @@ public:
       minVolts = minV_; maxVolts = maxV_; return DEVICE_OK;
    }
 
-   // Sequences are not supported by the current firmware
+   // Sequences, only available with firmware that supports them
    int IsDASequenceable(bool& isSequenceable) const
    {
-      isSequenceable = false; return DEVICE_OK;
+      isSequenceable = canSequence_ && sequenceOn_; return DEVICE_OK;
    }
    int GetDASequenceMaxLength(long& nrEvents) const
    {
-      nrEvents = 0; return DEVICE_OK;
+      nrEvents = maxSequenceLength_; return DEVICE_OK;
    }
-   int StartDASequence() { return DEVICE_UNSUPPORTED_COMMAND; }
-   int StopDASequence() { return DEVICE_UNSUPPORTED_COMMAND; }
-   int SendDASequence() { return DEVICE_UNSUPPORTED_COMMAND; }
-   int ClearDASequence() { return DEVICE_UNSUPPORTED_COMMAND; }
-   int AddToDASequence(double) { return DEVICE_UNSUPPORTED_COMMAND; }
+   int StartDASequence();
+   int StopDASequence();
+   int SendDASequence();
+   int ClearDASequence();
+   int AddToDASequence(double voltage);
 
    int OnState(MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnVolts(MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnVoltRange(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnSequence(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnSequenceTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnBlanking(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnBlankingTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct);
 
 private:
    int WriteSignal(double volts);
+   long VoltsToCode(double volts) const;
+   int SendBlankingCommand();
 
    COpenIODuckHub* pHub_;
    int dacNr_;          // 1-based
@@ -152,6 +187,13 @@ private:
    double volts_;
    double minV_;
    double maxV_;
+   bool canSequence_;   // firmware supports sequencing and blanking
+   long maxSequenceLength_;
+   bool sequenceOn_;
+   bool sequenceTransitionOnRising_;
+   bool blanking_;
+   bool blankOnLow_;
+   std::vector<double> sequence_;
 };
 
 
@@ -171,18 +213,29 @@ public:
 
    int OnState(MM::PropertyBase* pProp, MM::ActionType eAct);
    int OnTTL(MM::PropertyBase* pProp, MM::ActionType eAct, long ttlNr);
+   int OnSequence(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnSequenceTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnBlanking(MM::PropertyBase* pProp, MM::ActionType eAct);
+   int OnBlankingTriggerDirection(MM::PropertyBase* pProp, MM::ActionType eAct);
 
    int SetGateOpen(bool open);
    int GetGateOpen(bool& open);
 
 private:
    int SendStateCommand(long value);
+   int SendBlankingCommand();
 
    COpenIODuckHub* pHub_;
    bool initialized_;
    const unsigned long numPos_;
    bool gateOpen_;
    long curPos_;
+   bool canSequence_;   // firmware supports sequencing and blanking
+   long maxSequenceLength_;
+   bool sequenceOn_;
+   bool sequenceTransitionOnRising_;
+   bool blanking_;
+   bool blankOnLow_;
 };
 
 
