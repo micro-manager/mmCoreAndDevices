@@ -172,6 +172,7 @@ SUBDIRS = \
 	NikonTE2000 \
 	NotificationTester \
 	Omicron \
+	OpenIODuck \
 	OpenUC2 \
 	OVP_ECS2 \
 	Oxxius \
