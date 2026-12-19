@@ -20,6 +20,7 @@
 #include "MMDevice.h"
 #include "DeviceBase.h"
 #include "DeviceThreads.h"
+#include <atomic>
 #include <string>
 #include <thread>
 
@@ -33,22 +34,28 @@
 #define ERR_COMMUNICATION         105
 #define ERR_AUTOFOCUS_LOCKED      106
 #define ERR_NOT_IN_RANGE          107
+#define ERR_PIEZO_OUT_OF_RANGE    108
 
 
 extern const char* g_PureFocusDeviceName;
 extern const char* g_PureFocusOffsetDeviceName;
 extern const char* g_PureFocusAutoFocusDeviceName;
+extern const char* g_PureFocusPiezoDeviceName;
 extern const char* g_PureFocusDeviceDescription;
 extern const char* g_PureFocusAutoFocusDescription;
 extern const char* g_PureFocusOffsetDescription;
+extern const char* g_PureFocusPiezoDescription;
 extern const char* g_Stepper;
 extern const char* g_Piezo;
 extern const char* g_Measure;
 extern const char* g_Yes;
 extern const char* g_No;
+extern const char* g_MsgAutofocusLocked;
+extern const char* g_MsgPiezoOutOfRange;
 
 class PureFocusOffset;
 class PureFocusAutoFocus;
+class PureFocusPiezo;
 
 
 class PureFocusHub : public HubBase<PureFocusHub>
@@ -90,7 +97,14 @@ public:
    int GetObjective(int& objective);
    int SetObjective(int objective);
    int GetPiezoPosition(double& um);
+   // Guarded move: checks the range and the servo state (see unlockOnPiezoMove_)
    int SetPiezoPosition(double um);
+   int GetPiezoRange() const { return piezoRange_; };
+   bool IsPiezoDrive() const { return isPiezo_; };
+   // What to do when asked to move the piezo while the servo is locked:
+   // true: switch the servo off and move, false: return ERR_AUTOFOCUS_LOCKED
+   void SetUnlockOnPiezoMove(bool unlock) { unlockOnPiezoMove_ = unlock; };
+   bool GetUnlockOnPiezoMove() const { return unlockOnPiezoMove_; };
    int GetList(std::string& list);
 
    // function reading from the controller and updating states
@@ -104,6 +118,11 @@ public:
    { 
       MMThreadGuard guard(deviceLock_);
       autofocusDevice_ = device; 
+   };
+   void SetPiezoDevice(PureFocusPiezo* device)
+   {
+      MMThreadGuard guard(deviceLock_);
+      piezoDevice_ = device;
    };
 
 private:
@@ -128,6 +147,12 @@ private:
    std::atomic<bool> stopThread_;
    PureFocusOffset* offsetDevice_;
    PureFocusAutoFocus* autofocusDevice_;
+   PureFocusPiezo* piezoDevice_;
+   bool isPiezo_;
+   std::atomic<bool> unlockOnPiezoMove_;
+
+   // Sends the piezo to the given position without any checks
+   int SetPiezoPositionRaw(double um);
 
    // Communication methods
    int GetResponse(std::string& resp);
@@ -181,6 +206,49 @@ private:
    double stepSize_;
 };
 
+class PureFocusPiezo : public CStageBase<PureFocusPiezo> {
+public:
+
+   PureFocusPiezo();
+   ~PureFocusPiezo();
+
+   // Device API
+   bool Busy();
+   void GetName(char* pszName) const;
+   int Initialize();
+   int Shutdown();
+
+   // Stage API
+   int SetPositionUm(double pos);
+   int GetPositionUm(double& pos);
+   int SetPositionSteps(long steps);
+   int GetPositionSteps(long& steps);
+   int SetOrigin()
+   {
+      return DEVICE_UNSUPPORTED_COMMAND;
+   };
+   int GetLimits(double& lower, double& upper);
+   int IsStageSequenceable(bool& isSequenceable) const {
+      isSequenceable = false;
+      return DEVICE_OK;
+   };
+   bool IsContinuousFocusDrive() const {
+      return false;
+   };
+
+   int OnWhenLocked(MM::PropertyBase* pProp, MM::ActionType eAct);
+
+   void CallbackPositionUm(double um);
+   void RemoveHub() { pHub_ = 0; };
+
+private:
+   bool initialized_;
+   PureFocusHub* pHub_;
+
+   PureFocusHub* Hub();
+   double StepSizeUm();
+};
+
 class PureFocusAutoFocus : public CAutoFocusBase<PureFocusAutoFocus>
 {
 public:
@@ -217,6 +285,7 @@ public:
 
    void CallbackSampleDetected(bool detected);
    void CallbackInFocus(bool inFocus);
+   void CallbackServo(bool on);
    void RemoveHub() { pHub_ = 0; };
 
 private:

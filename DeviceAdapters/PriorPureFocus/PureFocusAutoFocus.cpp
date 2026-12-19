@@ -473,3 +473,8 @@ void PureFocusAutoFocus::CallbackInFocus(bool inFocus)
 {
    GetCoreCallback()->OnPropertyChanged(this, g_InFocus, inFocus ? g_Yes : g_No);
 }
+
+void PureFocusAutoFocus::CallbackServo(bool on)
+{
+   GetCoreCallback()->OnPropertyChanged(this, "Servo", on ? "On" : "Off");
+}
