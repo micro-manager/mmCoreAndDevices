@@ -314,6 +314,8 @@ Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "TriggerScope", "DeviceAdapt
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "TriggerScopeMM", "DeviceAdapters\TriggerScopeMM\TriggerScopeMM.vcxproj", "{11F219E1-907F-44C3-B817-A595C6BDFC6B}"
 EndProject
+Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "OpenIODuck", "DeviceAdapters\OpenIODuck\OpenIODuck.vcxproj", "{7C3E5A1B-9D24-4F6E-8B17-2A5D0E9C4F31}"
+EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "StandaStage", "DeviceAdapters\StandaStage\StandaStage.vcxproj", "{977C1D7D-5CCC-466A-9FEF-3F7471032FE6}"
 EndProject
 Project("{8BC9CEB8-8B4A-11D0-8D11-00A0C91BC942}") = "Usb3CamHS", "SecretDeviceAdapters\Usb3CamHS\Usb3CamHS.vcxproj", "{504F5562-47FD-4D46-8F18-0F5D078212D2}"
@@ -1180,6 +1182,10 @@ Global
 		{11F219E1-907F-44C3-B817-A595C6BDFC6B}.Debug|x64.Build.0 = Debug|x64
 		{11F219E1-907F-44C3-B817-A595C6BDFC6B}.Release|x64.ActiveCfg = Release|x64
 		{11F219E1-907F-44C3-B817-A595C6BDFC6B}.Release|x64.Build.0 = Release|x64
+		{7C3E5A1B-9D24-4F6E-8B17-2A5D0E9C4F31}.Debug|x64.ActiveCfg = Debug|x64
+		{7C3E5A1B-9D24-4F6E-8B17-2A5D0E9C4F31}.Debug|x64.Build.0 = Debug|x64
+		{7C3E5A1B-9D24-4F6E-8B17-2A5D0E9C4F31}.Release|x64.ActiveCfg = Release|x64
+		{7C3E5A1B-9D24-4F6E-8B17-2A5D0E9C4F31}.Release|x64.Build.0 = Release|x64
 		{977C1D7D-5CCC-466A-9FEF-3F7471032FE6}.Debug|x64.ActiveCfg = Debug|x64
 		{977C1D7D-5CCC-466A-9FEF-3F7471032FE6}.Debug|x64.Build.0 = Debug|x64
 		{977C1D7D-5CCC-466A-9FEF-3F7471032FE6}.Release|x64.ActiveCfg = Release|x64
