@@ -85,6 +85,7 @@
     <ClCompile Include="PureFocusHub.cpp" />
     <ClCompile Include="PureFocusModule.cpp" />
     <ClCompile Include="PureFocusOffset.cpp" />
+    <ClCompile Include="PureFocusPiezo.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\MMDevice\MMDevice-SharedRuntime.vcxproj">
