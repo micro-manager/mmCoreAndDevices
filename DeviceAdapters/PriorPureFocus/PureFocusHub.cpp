@@ -884,13 +884,16 @@ size_t PureFocusHub::findNthChar(const std::string& str, char targetChar, int n)
 ////////////////////////////////////////////////////////////////////////////////////
 // Reader Thread
 ///////////////////////////////////////////////////////////////////////////////////
-void PureFocusHub::Updater() 
+void PureFocusHub::Updater()
 {
    long offset;
    double pos;
    while (!stopThread_)
    {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      for (int i = 0; i < 10 && !stopThread_; i++)
+         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      if (stopThread_)
+         break;
       GetOffset(offset);
       if (IsSampleDetected())
          IsInFocus();
