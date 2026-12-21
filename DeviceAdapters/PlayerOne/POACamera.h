@@ -177,6 +177,8 @@ public:
     int OnGainPreset(MM::PropertyBase* pProp, MM::ActionType eAct);
     int OnOffsetPreset(MM::PropertyBase* pProp, MM::ActionType eAct);
 
+    int OnSensorMode(MM::PropertyBase* pProp, MM::ActionType eAct);
+
     int OnIsSequenceable(MM::PropertyBase* pProp, MM::ActionType eAct);
 
     long GetCCDXSize() { return cameraCCDXSize_; }
@@ -220,6 +222,9 @@ private:
 
     int gainHighestDR_, HCGain_, unityGain_, gainLowestRN_;
     int offsetHighestDR_, offsetHCGain_, offsetUnityGain_, offsetLowestRN_;
+
+    int sensorModeCount_;
+    std::string sensorMode_;
 
     double readoutUs_;
     MM::MMTime readoutStartTime_;

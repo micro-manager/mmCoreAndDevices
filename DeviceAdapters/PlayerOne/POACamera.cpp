@@ -88,6 +88,8 @@ const char* g_PropName_HeaterPower = "Anti-dew(Heater) Power(%)";
 const char* g_PropName_ON = "ON";
 const char* g_PropName_OFF = "OFF";
 
+const char* g_PropName_SensorMode = "Sensor Mode";
+
 // flip values
 const std::string g_FlipHori("Hori");
 const std::string g_FlipVert("Vert");
@@ -105,6 +107,11 @@ const std::string g_offsetHighestDR("HighestDR Offset");
 const std::string g_offsetHCGain("HCGain Offset");
 const std::string g_offsetUnityGain("UnityGain Offset");
 const std::string g_offsetLowestRN("LowestRN Offset");
+
+//sensor mode
+const std::string g_sensorModeNormal("Normal");
+const std::string g_sensorModeLowNoise("Low Noise");
+const std::string g_sensorModeHDR("HDR");
 
 //gamma values
 const double g_gamma_min = 0.01;
@@ -210,7 +217,9 @@ POACamera::POACamera() :
     offsetHighestDR_(0),
     offsetHCGain_(0),
     offsetUnityGain_(0),
-    offsetLowestRN_(0)
+    offsetLowestRN_(0),
+    sensorModeCount_(0),
+    sensorMode_("Normal")
 {
 
     // call the base class method to set-up default error codes/messages
@@ -411,6 +420,9 @@ int POACamera::Initialize()
     POAGetGainsAndOffsets(camProp_.cameraID, &gainHighestDR_, &HCGain_, &unityGain_, &gainLowestRN_,
         &offsetHighestDR_, &offsetHCGain_, &offsetUnityGain_, &offsetLowestRN_);
 
+    //get sensor mode count
+    POAGetSensorModeCount(camProp_.cameraID, &sensorModeCount_);
+
     // get current camera temperature
     POABool isAuto;
     POAGetConfig(camProp_.cameraID, POA_TEMPERATURE, &ccdT_, &isAuto);
@@ -540,6 +552,31 @@ int POACamera::Initialize()
     nRet = CreateStringProperty(g_PropName_OffsetPreset, "", false, pAct);
     assert(nRet == DEVICE_OK);
     SetAllowedValues(g_PropName_OffsetPreset, offsetPresetStrVec);
+
+    //sensor mode
+    std::vector<std::string> sensorModeStrVec;
+    POASensorModeInfo sensorModeInfo;
+    if (sensorModeCount_ == 2)
+    {
+        POAGetSensorModeInfo(camProp_.cameraID, sensorModeCount_ - 1, &sensorModeInfo);
+        sensorModeStrVec.push_back(sensorModeInfo.name);
+        sensorModeStrVec.push_back(g_sensorModeNormal);
+    }
+    else
+    {
+        POAGetSensorModeInfo(camProp_.cameraID, 0, &sensorModeInfo);
+        sensorModeStrVec.push_back(sensorModeInfo.name);
+    }
+    pAct = new CPropertyAction(this, &POACamera::OnSensorMode);
+    if (sensorModeCount_ == 2) {
+        nRet = CreateStringProperty(g_PropName_SensorMode, g_sensorModeNormal.c_str(), false, pAct);
+    }
+    else
+    {
+        nRet = CreateStringProperty(g_PropName_SensorMode, " ", true, pAct);
+    }
+    assert(nRet == DEVICE_OK);
+    SetAllowedValues(g_PropName_SensorMode, sensorModeStrVec);
 
     //auto Exp brightness
     minVal = 50;
@@ -2775,6 +2812,65 @@ int POACamera::OnOffsetPreset(MM::PropertyBase* pProp, MM::ActionType eAct)
 
         pProp->Set(strOffsetPreset.c_str());
         
+        ret = DEVICE_OK;
+    }
+    break;
+    default:
+        break;
+    }
+
+    return ret;
+}
+
+int POACamera::OnSensorMode(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+    if (camProp_.cameraID < 0)
+        return DEVICE_NOT_CONNECTED;
+
+    int ret = DEVICE_ERR;
+    switch (eAct)
+    {
+    case MM::AfterSet:
+    {
+        if (IsCapturing())
+            return DEVICE_CAMERA_BUSY_ACQUIRING;
+
+        std::string strSensorMode;
+        pProp->Get(strSensorMode);
+
+        int sensorIndex;
+        if (strSensorMode.compare(g_sensorModeNormal)==0)
+        {
+            sensorIndex = 0;
+        }
+        else if (strSensorMode.compare(g_sensorModeLowNoise)==0)
+        {
+            sensorIndex = 1;
+        }
+        else if (strSensorMode.compare(g_sensorModeHDR) == 0)
+        {
+            sensorIndex = 1;
+        }
+        else
+        {
+            sensorIndex = 0;
+        }
+
+        POASetSensorMode(camProp_.cameraID, sensorIndex);
+        //SetProperty(MM::g_Keyword_SensorMode, CDeviceUtils::ConvertToString(sensorIndex));
+        ret = DEVICE_OK;
+    }
+    break;
+    case MM::BeforeGet:
+    {
+        int sensorIndex;
+        POAGetSensorMode(camProp_.cameraID, &sensorIndex);
+
+        POASensorModeInfo sensorMode;
+        POAGetSensorModeInfo(camProp_.cameraID, sensorIndex, &sensorMode);
+        sensorMode_ = sensorMode.name;
+        pProp->Set(sensorMode_.c_str());
+
         ret = DEVICE_OK;
     }
     break;
