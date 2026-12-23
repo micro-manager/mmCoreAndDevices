@@ -16,11 +16,15 @@
 #include "PureFocus.h"
 #include <cstdio>
 #include <string>
-#include <math.h>
+#include <cmath>
 #include "DeviceUtils.h"
 #include <sstream>
 
 using namespace std;
+
+const char* g_MsgAutofocusLocked =
+   "PureFocus servo is locked. Switch the servo off, or set the property WhenLocked of the PureFocusPiezo device to 'Unlock and move'";
+const char* g_MsgPiezoOutOfRange = "Requested position is outside of the range of the piezo";
 
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -44,9 +48,14 @@ PureFocusHub::PureFocusHub() :
    inFocus_(false),
    rawPiezo_(0),
    offsetDevice_(0),
-   autofocusDevice_(0)
+   autofocusDevice_(0),
+   piezoDevice_(0),
+   isPiezo_(false),
+   unlockOnPiezoMove_(false)
 {
    InitializeDefaultErrorMessages();
+   SetErrorText(ERR_AUTOFOCUS_LOCKED, g_MsgAutofocusLocked);
+   SetErrorText(ERR_PIEZO_OUT_OF_RANGE, g_MsgPiezoOutOfRange);
 
    // create pre-initialization properties
    // ------------------------------------
@@ -80,6 +89,9 @@ int PureFocusHub::DetectInstalledDevices()
       bool success = GetDeviceName(i, deviceName, MM::MaxStrLength);
       if (success && (strcmp(hubName, deviceName) != 0))
       {
+         // The piezo stage only exists when the controller drives a piezo
+         if (!isPiezo_ && strcmp(deviceName, g_PureFocusPiezoDeviceName) == 0)
+            continue;
          MM::Device* pDev = CreateDevice(deviceName);
          AddInstalledDevice(pDev);
       }
@@ -178,7 +190,15 @@ int PureFocusHub::Initialize()
       if (ret != DEVICE_OK)
          return ret;
 
-      piezoRange_ = std::stoi(answer);
+      try {
+         piezoRange_ = std::stoi(answer);
+      }
+      catch (std::exception&) {
+         return ERR_UNEXPECTED_RESPONSE;
+      }
+      if (piezoRange_ <= 0)
+         return ERR_UNEXPECTED_RESPONSE;
+      isPiezo_ = true;
 
       pAct = new CPropertyAction(this, &PureFocusHub::OnPiezoPosition);
       ret = CreateProperty("PiezoPosition", "0.0", MM::Float, false, pAct);
@@ -191,7 +211,22 @@ int PureFocusHub::Initialize()
       GetProperty("Center Piezo", value);
       if (strcmp(value, "Yes") == 0)
       {
-         SetProperty("PiezoPosition", std::to_string(piezoRange_ / 2).c_str());
+         // Centering would break an existing lock, so leave the piezo alone
+         // when the servo is already on.
+         bool locked = false;
+         ret = GetServo(locked);
+         if (ret != DEVICE_OK)
+            return ret;
+         if (locked)
+         {
+            LogMessage("Servo is locked, not centering the piezo", false);
+         }
+         else
+         {
+            ret = SetPiezoPositionRaw(piezoRange_ / 2.0);
+            if (ret != DEVICE_OK)
+               return ret;
+         }
       }
 
    }
@@ -220,6 +255,11 @@ int PureFocusHub::Shutdown()
       {
          offsetDevice_->RemoveHub();
          offsetDevice_ = 0;
+      }
+      if (piezoDevice_ != 0)
+      {
+         piezoDevice_->RemoveHub();
+         piezoDevice_ = 0;
       }
       initialized_ = false;
    }
@@ -483,11 +523,7 @@ int PureFocusHub::OnPiezoPosition(MM::PropertyBase* pProp, MM::ActionType eAct)
    {
       double val;
       pProp->Get(val);
-      if (val >= 0.0 && val <= piezoRange_)
-      {
-         return SetPiezoPosition(val);
-      }
-
+      return SetPiezoPosition(val);
    }
    return DEVICE_OK;
 }
@@ -739,7 +775,12 @@ int PureFocusHub::GetPiezoPosition(double& um)
       if (ret != DEVICE_OK)
          return ret;
 
-      raw = std::stoi(resp);
+      try {
+         raw = std::stoi(resp);
+      }
+      catch (std::exception&) {
+         return ERR_UNEXPECTED_RESPONSE;
+      }
       if (raw >= 0 && raw <= 4095)
          um = (float)((float)raw / 4095.0 * piezoRange_);
       else
@@ -749,13 +790,46 @@ int PureFocusHub::GetPiezoPosition(double& um)
    {
       rawPiezo_ = raw;
       GetCoreCallback()->OnPropertyChanged(this, "PiezoPosition", std::to_string(um).c_str());
+      MMThreadGuard guard(deviceLock_);
+      if (piezoDevice_ != 0)
+         piezoDevice_->CallbackPositionUm(um);
    }
    return DEVICE_OK;
 }
 
 int PureFocusHub::SetPiezoPosition(double um)
 {
-   int step = (int)(um / piezoRange_ * 4095);
+   if (!isPiezo_ || um < 0.0 || um > piezoRange_)
+      return ERR_PIEZO_OUT_OF_RANGE;
+
+   // Ask the controller rather than trusting the cached state: the servo
+   // can also be switched from the controller itself.
+   bool locked = false;
+   int ret = GetServo(locked);
+   if (ret != DEVICE_OK)
+      return ret;
+
+   if (locked)
+   {
+      if (!unlockOnPiezoMove_)
+         return ERR_AUTOFOCUS_LOCKED;
+
+      ret = SetServo(false);
+      if (ret != DEVICE_OK)
+         return ret;
+      {
+         MMThreadGuard guard(deviceLock_);
+         if (autofocusDevice_ != 0)
+            autofocusDevice_->CallbackServo(false);
+      }
+   }
+
+   return SetPiezoPositionRaw(um);
+}
+
+int PureFocusHub::SetPiezoPositionRaw(double um)
+{
+   int step = (int)std::lround(um / piezoRange_ * 4095);
    std::ostringstream os;
    os << "PIEZO," << step;
    string resp;
@@ -810,17 +884,21 @@ size_t PureFocusHub::findNthChar(const std::string& str, char targetChar, int n)
 ////////////////////////////////////////////////////////////////////////////////////
 // Reader Thread
 ///////////////////////////////////////////////////////////////////////////////////
-void PureFocusHub::Updater() 
+void PureFocusHub::Updater()
 {
    long offset;
    double pos;
    while (!stopThread_)
    {
-      std::this_thread::sleep_for(std::chrono::milliseconds(100));
+      for (int i = 0; i < 10 && !stopThread_; i++)
+         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+      if (stopThread_)
+         break;
       GetOffset(offset);
       if (IsSampleDetected())
          IsInFocus();
-      GetPiezoPosition(pos);
+      if (isPiezo_)
+         GetPiezoPosition(pos);
    }
 
 }
