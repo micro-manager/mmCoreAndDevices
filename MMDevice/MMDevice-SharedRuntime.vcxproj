@@ -27,6 +27,7 @@
     <ClInclude Include="CameraImageMetadata.h" />
     <ClInclude Include="MMDevice.h" />
     <ClInclude Include="MMDeviceConstants.h" />
+    <ClInclude Include="MMFromChars.h" />
     <ClInclude Include="ModuleInterface.h" />
     <ClInclude Include="Property.h" />
     <ClInclude Include="RegisteredDeviceCollection.h" />

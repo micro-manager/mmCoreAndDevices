@@ -40,6 +40,7 @@ mmdevice_public_headers = files(
     'CameraImageMetadata.h',
     'MMDevice.h',
     'MMDeviceConstants.h',
+    'MMFromChars.h',
     'ModuleInterface.h',
     'Property.h',
     'RegisteredDeviceCollection.h',

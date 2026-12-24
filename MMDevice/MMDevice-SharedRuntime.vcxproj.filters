@@ -55,6 +55,9 @@
     <ClInclude Include="MMDeviceConstants.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="MMFromChars.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="ModuleInterface.h">
       <Filter>Header Files</Filter>
     </ClInclude>
