@@ -88,6 +88,8 @@ const char* g_PropName_HeaterPower = "Anti-dew(Heater) Power(%)";
 const char* g_PropName_ON = "ON";
 const char* g_PropName_OFF = "OFF";
 
+const char* g_PropName_SensorMode = "Sensor Mode";
+
 // flip values
 const std::string g_FlipHori("Hori");
 const std::string g_FlipVert("Vert");
@@ -722,6 +724,11 @@ int POACamera::Initialize()
     if (nRet != DEVICE_OK)
         return nRet;
 
+
+    // Discovery already reads the current mode, so register it after UpdateStatus().
+    nRet = InitializeSensorMode();
+    if (nRet != DEVICE_OK)
+        return nRet;
 
     // setup the buffer
     // ----------------
@@ -2783,6 +2790,121 @@ int POACamera::OnOffsetPreset(MM::PropertyBase* pProp, MM::ActionType eAct)
     }
 
     return ret;
+}
+
+int POACamera::SensorModeError(const char* operation, POAErrors error, bool duringDiscovery) const
+{
+    std::ostringstream msg;
+    msg << "Sensor Mode: " << operation << " failed (" << error << "): " << POAGetErrorString(error);
+    LogMessage(msg.str());
+
+    if (error == POA_ERROR_INVALID_ID || error == POA_ERROR_NOT_OPENED ||
+        error == POA_ERROR_DEVICE_NOT_FOUND)
+        return DEVICE_NOT_CONNECTED;
+
+    // Failure to discover this optional property should not prevent imaging.
+    if (duringDiscovery)
+        return DEVICE_OK;
+    if (error == POA_ERROR_EXPOSING)
+        return DEVICE_CAMERA_BUSY_ACQUIRING;
+    return DEVICE_ERR;
+}
+
+int POACamera::InitializeSensorMode()
+{
+    sensorModeNames_.clear();
+    int count = 0;
+    POAErrors error = POAGetSensorModeCount(camProp_.cameraID, &count);
+    if (error != POA_OK)
+        return SensorModeError("POAGetSensorModeCount", error, true);
+    if (count <= 1)
+        return DEVICE_OK;
+
+    // Publish the property only if every name maps unambiguously to an SDK index.
+    std::vector<std::string> names;
+    for (int i = 0; i < count; ++i)
+    {
+        POASensorModeInfo info = {};
+        error = POAGetSensorModeInfo(camProp_.cameraID, i, &info);
+        if (error != POA_OK)
+            return SensorModeError("POAGetSensorModeInfo", error, true);
+
+        const std::string name(info.name, std::find(info.name, info.name + sizeof(info.name), '\0'));
+        if (name.empty() || name.size() == sizeof(info.name) ||
+            std::find(names.begin(), names.end(), name) != names.end())
+        {
+            LogMessage("Sensor Mode: invalid or duplicate mode name; skipping property");
+            return DEVICE_OK;
+        }
+        names.push_back(name);
+    }
+
+    int current = -1;
+    error = POAGetSensorMode(camProp_.cameraID, &current);
+    if (error != POA_OK)
+        return SensorModeError("POAGetSensorMode", error, true);
+    if (current < 0 || current >= count)
+    {
+        LogMessage("Sensor Mode: current index out of range; skipping property");
+        return DEVICE_OK;
+    }
+
+    sensorModeNames_.swap(names);
+    int ret = CreateStringProperty(g_PropName_SensorMode, sensorModeNames_[current].c_str(),
+        false, new CPropertyAction(this, &POACamera::OnSensorMode));
+    if (ret != DEVICE_OK)
+        return ret;
+    for (int i = 0; i < count; ++i)
+    {
+        ret = AddAllowedValue(g_PropName_SensorMode, sensorModeNames_[i].c_str(), i);
+        if (ret != DEVICE_OK)
+            return ret;
+    }
+    return DEVICE_OK;
+}
+
+int POACamera::OnSensorMode(MM::PropertyBase* pProp, MM::ActionType eAct)
+{
+    if (camProp_.cameraID < 0)
+        return DEVICE_NOT_CONNECTED;
+
+    if (eAct == MM::BeforeGet)
+    {
+        int index = -1;
+        POAErrors error = POAGetSensorMode(camProp_.cameraID, &index);
+        if (error != POA_OK)
+            return SensorModeError("POAGetSensorMode", error);
+        if (index < 0 || static_cast<size_t>(index) >= sensorModeNames_.size())
+        {
+            LogMessage("Sensor Mode: current index out of range");
+            return DEVICE_INVALID_PROPERTY_VALUE;
+        }
+        if (!pProp->Set(sensorModeNames_[index].c_str()))
+            return DEVICE_INVALID_PROPERTY_VALUE;
+    }
+    else if (eAct == MM::AfterSet)
+    {
+        long index = -1;
+        int ret = GetCurrentPropertyData(g_PropName_SensorMode, index);
+        if (ret != DEVICE_OK)
+            return ret;
+        if (index < 0 || static_cast<size_t>(index) >= sensorModeNames_.size())
+            return DEVICE_INVALID_PROPERTY_VALUE;
+
+        POACameraState state = STATE_CLOSED;
+        POAErrors error = POAGetCameraState(camProp_.cameraID, &state);
+        if (error != POA_OK)
+            return SensorModeError("POAGetCameraState", error);
+        if (state == STATE_CLOSED)
+            return DEVICE_NOT_CONNECTED;
+        if (state == STATE_EXPOSING)
+            return DEVICE_CAMERA_BUSY_ACQUIRING;
+
+        error = POASetSensorMode(camProp_.cameraID, static_cast<int>(index));
+        if (error != POA_OK)
+            return SensorModeError("POASetSensorMode", error);
+    }
+    return DEVICE_OK;
 }
 
 int POACamera::OnIsSequenceable(MM::PropertyBase* pProp, MM::ActionType eAct)
