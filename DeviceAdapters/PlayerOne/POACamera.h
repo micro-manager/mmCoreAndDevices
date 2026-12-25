@@ -30,6 +30,7 @@
 #include "PlayerOnePW.h"
 
 #include <string>
+#include <vector>
 #include <map>
 #include <algorithm>
 #include <stdint.h>
@@ -190,6 +191,8 @@ private:
     void GenerateEmptyImage(ImgBuffer& img);
     bool GenerateColorTestPattern(ImgBuffer& img);
     int ResizeImageBuffer();
+    int InitializeSensorMode();
+    int SensorModeError(const char* operation, POAErrors error, bool duringDiscovery = false) const;
     const char* ImgFmtToString(const POAImgFormat &imgFmt);
     // Refresh the current ROI parameters
     void RefreshCurrROIParas();
@@ -223,8 +226,7 @@ private:
     int gainHighestDR_, HCGain_, unityGain_, gainLowestRN_;
     int offsetHighestDR_, offsetHCGain_, offsetUnityGain_, offsetLowestRN_;
 
-    int sensorModeCount_;
-    std::string sensorMode_;
+    std::vector<std::string> sensorModeNames_; // Indexed by SDK mode number
 
     double readoutUs_;
     MM::MMTime readoutStartTime_;
